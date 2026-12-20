@@ -67,13 +67,15 @@ export function isValidMonth(s: string): boolean {
   return /^\d{4}-\d{2}$/.test(s) && isValidIsoDate(`${s}-01`);
 }
 
-/** Gasto real. `cat` es el id de un rubro (esenciales, ahorros o lujos); "" = sin rubro. */
+/** Gasto real. `cat` es el id de un rubro (esenciales, ahorro, lujos o donaciones); "" = sin rubro. */
 export const expenseSchema = z.object({
   id,
   date: isoDate,
   cat: z.string().max(40),
   amount: money,
   note: text(60),
+  /** Cuenta de «Tu dinero actual» de la que salió el gasto (su saldo se descuenta). Ausente = ninguna. */
+  account: id.optional(),
 });
 
 /** Ingresos variables guardados en total. */
@@ -103,7 +105,8 @@ export const accountSchema = z.object({
   id,
   name: text(80),
   bank: text(80),
-  crc: money,
+  /** Saldo en la moneda principal. Puede quedar negativo si se gastó más de lo que había en la cuenta. */
+  crc: z.number().finite().min(-1e12).max(1e12),
   usd: money,
   /** "available" = disponible hoy (efectivo, cuenta del día a día); "savings" o ausente = ahorro. */
   kind: accountKindSchema.optional(),
@@ -158,6 +161,8 @@ export const budgetSchema = z.object({
   essentials: z.array(itemSchema).max(MAX_ROWS),
   savings: z.array(itemSchema).max(MAX_ROWS),
   luxuries: z.array(itemSchema).max(MAX_ROWS),
+  /** Donaciones y Regalos (opcional: presupuestos anteriores no la tienen). */
+  giving: z.array(itemSchema).max(MAX_ROWS).optional(),
   debts: z.array(debtSchema).max(MAX_ROWS),
   accounts: z.array(accountSchema).max(MAX_ROWS),
   assets: z.array(assetSchema).max(MAX_ROWS),
@@ -192,7 +197,7 @@ export type Account = z.infer<typeof accountSchema>;
 export type Asset = z.infer<typeof assetSchema>;
 export type Step = z.infer<typeof stepSchema>;
 export type Resource = z.infer<typeof resourceSchema>;
-export type ItemSection = "essentials" | "savings" | "luxuries";
+export type ItemSection = "essentials" | "savings" | "luxuries" | "giving";
 
 /** Tamaño máximo del cuerpo que acepta el Worker al guardar el presupuesto. */
 export const MAX_BODY_BYTES = 256 * 1024;

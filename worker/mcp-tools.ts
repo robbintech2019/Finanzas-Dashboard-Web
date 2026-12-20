@@ -35,7 +35,12 @@ import {
 } from "../src/shared/schema";
 
 const MAX_ROWS = 80;
-const SECTIONS: ItemSection[] = ["essentials", "savings", "luxuries"];
+/**
+ * Secciones que manejan las herramientas MCP. Donaciones y Regalos (`giving`) aún no tiene herramientas
+ * (fuera de alcance del spec login-y-mejoras-presupuesto); sus gastos aparecen «sin rubro» en MCP.
+ */
+type McpSection = Exclude<ItemSection, "giving">;
+const SECTIONS: McpSection[] = ["essentials", "savings", "luxuries"];
 const sectionSchema = z.enum(["essentials", "savings", "luxuries"]);
 
 export interface McpHelpers {
@@ -104,7 +109,7 @@ function resolveCategory(
   b: Budget,
   query: string,
   exactOnly: boolean,
-): { ok: true; section: ItemSection; item: Item } | { ok: false; error: string } {
+): { ok: true; section: McpSection; item: Item } | { ok: false; error: string } {
   const flat = SECTIONS.flatMap((section) => b[section].map((item) => ({ id: item.id, name: item.name, section, item })));
   const res = resolveByIdOrName(flat, query, "el rubro", exactOnly);
   if (!res.ok) return res;

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyBudget } from "./defaults";
+import { addExpense, budgetRule, expensesUsingAccount, needsOnboarding, removeAccount, removeExpense, removeMonthExpenses, sanitizeAccountRefs, updateExpense, updateIncome } from "./calc";
+import { budgetSchema } from "./schema";
 import { applyPayment, cardMetrics, debtBalance, debtProgress, debtsWithoutPayment, hasAssets, monthSpending, totalPayments, emergencyCoverage, fromDisplay, monthsToPayoff, netWorth, nextPayday, payoffTolerance, previewPayment, resolveViewCurrency, removePayment, toDisplay, totals } from "./calc";
 import type { Debt } from "./schema";
 
@@ -362,5 +364,208 @@ describe("resolveViewCurrency", () => {
   it("si la vista guardada ya no aplica, vuelve a la principal", () => {
     expect(resolveViewCurrency("CRC", "USD")).toBe("USD");
     expect(resolveViewCurrency("MXN", "CRC")).toBe("CRC");
+  });
+});
+
+/* ───────────── Spec login-y-mejoras-presupuesto: Donaciones, cuentas y edición ───────────── */
+
+// Generador simple con semilla fija (sin dependencias nuevas).
+const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+
+const withAccounts = () => {
+  const b = emptyBudget("USD");
+  b.accounts = [
+    { id: "a1", name: "Banco", bank: "", crc: 1000, usd: 0, kind: "available" },
+    { id: "a2", name: "Ahorro", bank: "", crc: 500, usd: 20, kind: "savings" },
+  ];
+  b.essentials = [{ id: "e1", name: "Comida", monthly: 300 }];
+  return b;
+};
+const bal = (b: ReturnType<typeof emptyBudget>, id: string) => b.accounts.find((a) => a.id === id)!.crc;
+const exp = (id: string, amount: number, account?: string, date = "2026-12-10") => ({ id, date, cat: "e1", amount, note: "", ...(account ? { account } : {}) });
+
+describe("Donaciones y Regalos", () => {
+  it("suma en el total asignado, el balance y el porcentaje", () => {
+    const b = emptyBudget("USD");
+    b.income.fixed = 1000;
+    b.luxuries = [{ id: "l1", name: "Salidas", monthly: 100 }];
+    b.giving = [{ id: "g1", name: "Iglesia", monthly: 100 }];
+    const t = totals(b);
+    expect(t.giving).toBe(100);
+    expect(t.spent).toBe(200);
+    expect(t.balance).toBe(800);
+    expect(t.pct.giving).toBeCloseTo(0.1);
+  });
+
+  it("cuenta dentro de Gustos en la guía 50/30/20", () => {
+    const b = emptyBudget("USD");
+    b.income.fixed = 1000;
+    b.luxuries = [{ id: "l1", name: "Salidas", monthly: 200 }];
+    b.giving = [{ id: "g1", name: "Regalos", monthly: 150 }];
+    const wants = budgetRule(totals(b)).find((l) => l.key === "wants")!;
+    expect(wants.actual).toBeCloseTo(0.35);
+    expect(wants.ok).toBe(false);
+    expect(wants.detail).toBe("Lujos y donaciones");
+  });
+
+  it("aparece en el gastado por rubro del mes", () => {
+    const b = emptyBudget("USD");
+    b.giving = [{ id: "g1", name: "Iglesia", monthly: 50 }];
+    const sp = monthSpending(addExpense(b, { id: "x", date: "2026-12-05", cat: "g1", amount: 20, note: "" }), "2026-12");
+    expect(sp.rows.find((r) => r.id === "g1")).toMatchObject({ section: "giving", spent: 20, remaining: 30 });
+    expect(sp.uncategorized).toBe(0);
+  });
+
+  it("un presupuesto sin la sección da los mismos totales (propiedad 4)", () => {
+    const b = withAccounts();
+    b.income.fixed = 2000;
+    const t = totals(b);
+    expect(t.giving).toBe(0);
+    expect(t.spent).toBe(300);
+    expect(needsOnboarding(emptyBudget())).toBe(true);
+  });
+
+  it("los porcentajes suman lo asignado (propiedad 5)", () => {
+    const r = rng(7);
+    for (let i = 0; i < 100; i++) {
+      const b = emptyBudget("USD");
+      b.income.fixed = 1000 + Math.round(r() * 5000);
+      for (const s of ["essentials", "savings", "luxuries", "giving"] as const) b[s] = [{ id: s, name: s, monthly: Math.round(r() * 800) }];
+      const t = totals(b);
+      const sumPct = t.pct.essentials + t.pct.debts + t.pct.savings + t.pct.luxuries + t.pct.giving;
+      expect(sumPct).toBeCloseTo(t.spent / t.net, 10);
+    }
+  });
+});
+
+describe("Cuenta de origen de un gasto", () => {
+  it("anotar descuenta y borrar devuelve", () => {
+    let b = addExpense(withAccounts(), exp("x1", 120.5, "a1"));
+    expect(bal(b, "a1")).toBe(879.5);
+    b = removeExpense(b, "x1");
+    expect(bal(b, "a1")).toBe(1000);
+  });
+
+  it("sin cuenta o con una cuenta que no existe no toca saldos", () => {
+    const b0 = withAccounts();
+    const b1 = addExpense(b0, exp("x1", 50));
+    const b2 = addExpense(b0, exp("x2", 50, "zz"));
+    expect(b1.accounts).toEqual(b0.accounts);
+    expect(b2.accounts).toEqual(b0.accounts);
+    expect(b2.expenses![0]!.account).toBeUndefined();
+  });
+
+  it("solo toca el saldo en la moneda principal (crc), no el campo usd", () => {
+    const b = addExpense(withAccounts(), exp("x1", 100, "a2"));
+    expect(b.accounts.find((a) => a.id === "a2")).toMatchObject({ crc: 400, usd: 20 });
+  });
+
+  it("puede quedar en negativo", () => {
+    const b = addExpense(withAccounts(), exp("x1", 1500, "a1"));
+    expect(bal(b, "a1")).toBe(-500);
+    expect(budgetSchema.safeParse(b).success).toBe(true);
+  });
+
+  it("editar cambia de cuenta y de monto", () => {
+    let b = addExpense(withAccounts(), exp("x1", 100, "a1"));
+    b = updateExpense(b, "x1", { amount: 40, account: "a2" });
+    expect(bal(b, "a1")).toBe(1000);
+    expect(bal(b, "a2")).toBe(460);
+    b = updateExpense(b, "x1", { account: undefined });
+    expect(bal(b, "a2")).toBe(500);
+    expect(b.expenses![0]!.account).toBeUndefined();
+  });
+
+  it("borrar todos los gastos del mes no toca los saldos (propiedad 3b)", () => {
+    let b = addExpense(withAccounts(), exp("x1", 100, "a1", "2026-11-03"));
+    b = addExpense(b, exp("x2", 50, "a2", "2026-11-20"));
+    const before = b.accounts;
+    b = removeMonthExpenses(b, "2026-11");
+    expect(b.expenses).toEqual([]);
+    expect(b.accounts).toEqual(before);
+  });
+
+  it("quitar una cuenta deja sus gastos sin cuenta", () => {
+    let b = addExpense(withAccounts(), exp("x1", 100, "a1"));
+    b = addExpense(b, exp("x2", 10, "a1"));
+    expect(expensesUsingAccount(b, "a1")).toBe(2);
+    b = removeAccount(b, "a1");
+    expect(b.accounts.map((a) => a.id)).toEqual(["a2"]);
+    expect(b.expenses!.every((e) => e.account === undefined)).toBe(true);
+  });
+
+  it("sanitizeAccountRefs limpia referencias a cuentas que no existen", () => {
+    const b = withAccounts();
+    b.expenses = [exp("x1", 10, "a1"), exp("x2", 10, "fantasma")];
+    const clean = sanitizeAccountRefs(b);
+    expect(clean.expenses!.map((e) => e.account)).toEqual(["a1", undefined]);
+    expect(sanitizeAccountRefs(clean)).toBe(clean);
+  });
+
+  it("propiedades 1, 2 y 3: los saldos siempre cuadran con los gastos vigentes", () => {
+    const r = rng(2026);
+    const accs = ["a1", "a2", undefined];
+    for (let run = 0; run < 60; run++) {
+      const start = withAccounts();
+      let b = start;
+      let n = 0;
+      for (let step = 0; step < 40; step++) {
+        const ids = (b.expenses ?? []).map((e) => e.id);
+        const op = r();
+        if (op < 0.45 || ids.length === 0) {
+          const day = String(1 + Math.floor(r() * 28)).padStart(2, "0");
+          b = addExpense(b, exp(`x${n++}`, Math.round(r() * 30000) / 100 + 0.01, accs[Math.floor(r() * 3)], `2026-12-${day}`));
+        } else if (op < 0.75) {
+          const id = ids[Math.floor(r() * ids.length)]!;
+          const viaUpdate = updateExpense(b, id, { amount: Math.round(r() * 30000) / 100 + 0.01, account: accs[Math.floor(r() * 3)] });
+          // Propiedad 2: editar equivale a borrar y volver a anotar con los datos nuevos.
+          const e = viaUpdate.expenses!.find((x) => x.id === id)!;
+          const viaDelete = addExpense(removeExpense(b, id), e);
+          expect(viaUpdate.accounts).toEqual(viaDelete.accounts);
+          b = viaUpdate;
+        } else {
+          const id = ids[Math.floor(r() * ids.length)]!;
+          b = removeExpense(b, id);
+        }
+        // Propiedad 3: saldo = inicial − gastos vigentes de esa cuenta.
+        for (const a of start.accounts) {
+          const spent = (b.expenses ?? []).filter((e) => e.account === a.id).reduce((s, e) => s + e.amount, 0);
+          expect(bal(b, a.id)).toBeCloseTo(a.crc - spent, 2);
+        }
+      }
+      // Propiedad 1: borrar todo devuelve los saldos iniciales.
+      for (const e of b.expenses ?? []) b = removeExpense(b, e.id);
+      for (const a of start.accounts) expect(bal(b, a.id)).toBeCloseTo(a.crc, 2);
+    }
+  });
+});
+
+describe("Editar gastos e ingresos variables", () => {
+  it("conserva el id, reordena por fecha y mueve de mes", () => {
+    let b = addExpense(withAccounts(), exp("x1", 10, undefined, "2026-12-01"));
+    b = addExpense(b, exp("x2", 20, undefined, "2026-12-15"));
+    b = updateExpense(b, "x1", { date: "2026-12-20", note: "corregido" });
+    expect(b.expenses!.map((e) => e.id)).toEqual(["x1", "x2"]);
+    b = updateExpense(b, "x1", { date: "2026-11-30" });
+    expect(monthSpending(b, "2026-12").spent).toBe(20);
+    expect(monthSpending(b, "2026-11").spent).toBe(10);
+  });
+
+  it("rechaza ediciones inválidas sin cambiar nada", () => {
+    const b = addExpense(withAccounts(), exp("x1", 10, "a1"));
+    expect(updateExpense(b, "x1", { amount: 0 })).toBe(b);
+    expect(updateExpense(b, "x1", { date: "2026-02-30" })).toBe(b);
+    expect(updateExpense(b, "nope", { amount: 5 })).toBe(b);
+  });
+
+  it("edita un ingreso variable", () => {
+    const b0 = emptyBudget("USD");
+    b0.incomes = [
+      { id: "i1", date: "2026-12-01", amount: 100, note: "" },
+      { id: "i2", date: "2026-11-15", amount: 50, note: "" },
+    ];
+    const b = updateIncome(b0, "i2", { amount: 75.25, date: "2026-12-05", note: "venta" });
+    expect(b.incomes!.map((i) => [i.id, i.amount])).toEqual([["i2", 75.25], ["i1", 100]]);
+    expect(updateIncome(b0, "i1", { amount: -1 })).toBe(b0);
   });
 });

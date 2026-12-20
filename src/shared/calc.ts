@@ -1,4 +1,4 @@
-import { MAX_EXPENSES, MAX_INCOMES, MAX_PAYMENTS, type Account, type AccountKind, type BaseCurrency, type Budget, type Debt, type DebtKind, type Expense, type Goal, type GuideSkippable, type Income, type IncomeBasis, type Item, type ItemSection, type Payment, type ProfileKind } from "./schema";
+import { isValidIsoDate, MAX_EXPENSES, MAX_INCOMES, MAX_PAYMENTS, type Account, type AccountKind, type BaseCurrency, type Budget, type Debt, type DebtKind, type Expense, type Goal, type GuideSkippable, type Income, type IncomeBasis, type Item, type ItemSection, type Payment, type ProfileKind } from "./schema";
 
 export type Period = "monthly" | "biweekly";
 export type Currency = BaseCurrency;
@@ -23,10 +23,14 @@ export interface Totals {
   debts: number;
   savings: number;
   luxuries: number;
+  giving: number;
   spent: number;
   balance: number;
-  pct: { essentials: number; debts: number; savings: number; luxuries: number };
+  pct: { essentials: number; debts: number; savings: number; luxuries: number; giving: number };
 }
+
+/** Rubros de una sección; `giving` (Donaciones y Regalos) puede no existir en presupuestos anteriores. */
+export const sectionItems = (b: Pick<Budget, ItemSection>, s: ItemSection): Item[] => b[s] ?? [];
 
 /**
  * Todos los importes están en colones y por mes. Para independiente o mixto, los extras
@@ -64,7 +68,8 @@ export function totals(b: Budget, month: string = monthOf(localToday())): Totals
   const debts = sum(b.debts.map((d) => (debtKind(d) === "card" && d.payInFull ? 0 : d.payment)));
   const savings = sumItems(b.savings);
   const luxuries = sumItems(b.luxuries);
-  const spent = essentials + debts + savings + luxuries;
+  const giving = sumItems(sectionItems(b, "giving"));
+  const spent = essentials + debts + savings + luxuries + giving;
   const p = (x: number) => (net > 0 ? x / net : 0);
   return {
     net,
@@ -72,10 +77,35 @@ export function totals(b: Budget, month: string = monthOf(localToday())): Totals
     debts,
     savings,
     luxuries,
+    giving,
     spent,
     balance: net - spent,
-    pct: { essentials: p(essentials), debts: p(debts), savings: p(savings), luxuries: p(luxuries) },
+    pct: { essentials: p(essentials), debts: p(debts), savings: p(savings), luxuries: p(luxuries), giving: p(giving) },
   };
+}
+
+export interface RuleLine {
+  key: "needs" | "wants" | "savings";
+  label: string;
+  detail: string;
+  /** Parte del ingreso neto, 0..∞. */
+  actual: number;
+  goal: string;
+  ok: boolean;
+}
+
+/**
+ * Guía 50/30/20. Donaciones y Regalos cuentan dentro de «Gustos» para que la guía reparta todo lo asignado.
+ * Está aquí (y no en la pantalla) para poder sumar otras guías después (70/20/10, 10/10/80 o una propia).
+ */
+export function budgetRule(t: Totals): RuleLine[] {
+  const needs = t.pct.essentials + t.pct.debts;
+  const wants = t.pct.luxuries + t.pct.giving;
+  return [
+    { key: "needs", label: "Necesidades", detail: "Esenciales y deudas", actual: needs, goal: "hasta 50%", ok: needs <= 0.5 },
+    { key: "wants", label: "Gustos", detail: "Lujos y donaciones", actual: wants, goal: "hasta 30%", ok: wants <= 0.3 },
+    { key: "savings", label: "Ahorro", detail: "Ahorro del mes en tu presupuesto", actual: t.pct.savings, goal: "al menos 20%", ok: t.pct.savings >= 0.2 },
+  ];
 }
 
 /** Las cuentas sin tipo (creadas antes de separar disponible y ahorro) cuentan como ahorro. */
@@ -318,7 +348,7 @@ export interface MonthSpending {
   count: number;
 }
 
-const SECTION_ORDER: ItemSection[] = ["essentials", "savings", "luxuries"];
+const SECTION_ORDER: ItemSection[] = ["essentials", "savings", "luxuries", "giving"];
 
 /** Cuánto se gastó en un mes frente a lo presupuestado, rubro por rubro. Importes en colones. */
 export function monthSpending(b: Budget, month: string): MonthSpending {
@@ -328,7 +358,7 @@ export function monthSpending(b: Budget, month: string): MonthSpending {
 
   const rows: CategorySpend[] = [];
   for (const section of SECTION_ORDER) {
-    for (const it of b[section]) {
+    for (const it of sectionItems(b, section)) {
       const spent = round2(byCat.get(it.id) ?? 0);
       byCat.delete(it.id);
       rows.push({
@@ -391,24 +421,88 @@ export function spendingHighlights(sp: MonthSpending, n = 4): SpendLine[] {
     .slice(0, n);
 }
 
+/* ───────────── Cuentas de origen de los gastos ───────────── */
+
+const hasAccount = (b: Budget, id: string | undefined): id is string => !!id && b.accounts.some((a) => a.id === id);
+
+/**
+ * Suma `delta` al saldo de una cuenta (en la moneda principal, campo `crc`; el campo `usd` de las cuentas
+ * bimoneda no se toca). Si la cuenta no existe, no hace nada.
+ */
+export function adjustAccount(b: Budget, accountId: string | undefined, delta: number): Budget {
+  if (!hasAccount(b, accountId) || delta === 0) return b;
+  return {
+    ...b,
+    accounts: b.accounts.map((a) => (a.id === accountId ? { ...a, crc: round2(Math.min(Math.max(a.crc + delta, -MAX_MONEY), MAX_MONEY)) } : a)),
+  };
+}
+
+/** Gasto sin la cuenta si esa cuenta ya no existe. */
+const withValidAccount = (b: Budget, e: Expense): Expense => {
+  if (e.account === undefined || hasAccount(b, e.account)) return e;
+  const { account: _drop, ...rest } = e;
+  return rest;
+};
+
 /**
  * Anota un gasto (del más reciente al más antiguo). Si ya hay MAX_EXPENSES y el gasto
- * es más antiguo que todos, no se anota.
+ * es más antiguo que todos, no se anota. Si tiene cuenta, descuenta el monto de su saldo.
+ * Un gasto viejo que se descarta por el tope no es un borrado: no devuelve nada a su cuenta.
  */
 export function addExpense(b: Budget, e: Expense): Budget {
   if (!(e.amount > 0)) return b;
-  const expenses = [e, ...(b.expenses ?? [])].sort((x, y) => y.date.localeCompare(x.date)).slice(0, MAX_EXPENSES);
-  if (!expenses.some((x) => x.id === e.id)) return b;
-  return { ...b, expenses };
+  const entry = withValidAccount(b, e);
+  const expenses = [entry, ...(b.expenses ?? [])].sort((x, y) => y.date.localeCompare(x.date)).slice(0, MAX_EXPENSES);
+  if (!expenses.some((x) => x.id === entry.id)) return b;
+  return adjustAccount({ ...b, expenses }, entry.account, -entry.amount);
 }
 
-export const removeExpense = (b: Budget, id: string): Budget => ({ ...b, expenses: (b.expenses ?? []).filter((e) => e.id !== id) });
+/** Borra un gasto y devuelve su monto a la cuenta de la que salió. */
+export function removeExpense(b: Budget, id: string): Budget {
+  const found = (b.expenses ?? []).find((e) => e.id === id);
+  if (!found) return b;
+  return adjustAccount({ ...b, expenses: (b.expenses ?? []).filter((e) => e.id !== id) }, found.account, found.amount);
+}
 
-/** Borra todos los gastos de un mes (para liberar espacio). */
+/**
+ * Edita un gasto conservando su id: devuelve el monto anterior a su cuenta y descuenta el nuevo de la
+ * cuenta nueva. Sin cambios si el gasto no existe o el resultado no es válido (monto ≤ 0 o fecha inválida).
+ */
+export function updateExpense(b: Budget, id: string, patch: Partial<Omit<Expense, "id">>): Budget {
+  const list = b.expenses ?? [];
+  const old = list.find((e) => e.id === id);
+  if (!old) return b;
+  const next: Expense = { ...old, ...patch, id };
+  if ("account" in patch && patch.account === undefined) delete next.account;
+  if (!(next.amount > 0) || next.amount > MAX_MONEY || !isValidIsoDate(next.date)) return b;
+  const refunded = adjustAccount(b, old.account, old.amount);
+  const entry = withValidAccount(refunded, next);
+  const expenses = list.map((e) => (e.id === id ? entry : e)).sort((x, y) => y.date.localeCompare(x.date));
+  return adjustAccount({ ...refunded, expenses }, entry.account, -entry.amount);
+}
+
+/**
+ * Borra todos los gastos de un mes (para liberar espacio de meses pasados).
+ * No toca los saldos: devolver gastos de hace meses inflaría lo que hay hoy en las cuentas.
+ */
 export const removeMonthExpenses = (b: Budget, month: string): Budget => ({
   ...b,
   expenses: (b.expenses ?? []).filter((e) => monthOf(e.date) !== month),
 });
+
+/** Cuántos gastos salieron de una cuenta. */
+export const expensesUsingAccount = (b: Budget, accountId: string): number => (b.expenses ?? []).filter((e) => e.account === accountId).length;
+
+/** Quita una cuenta; sus gastos se conservan sin cuenta. */
+export function removeAccount(b: Budget, accountId: string): Budget {
+  return sanitizeAccountRefs({ ...b, accounts: b.accounts.filter((a) => a.id !== accountId) });
+}
+
+/** Quita de los gastos las cuentas que ya no existen (p. ej. al restaurar un respaldo). */
+export function sanitizeAccountRefs(b: Budget): Budget {
+  if (!(b.expenses ?? []).some((e) => e.account !== undefined && !hasAccount(b, e.account))) return b;
+  return { ...b, expenses: (b.expenses ?? []).map((e) => withValidAccount(b, e)) };
+}
 
 /* ───────────── Metas de ahorro ───────────── */
 
@@ -452,7 +546,7 @@ export function needsOnboarding(b: Budget): boolean {
   if (b.profile.kind) return false;
   const { fixed, extras, taxes } = b.income;
   const { age, profession, goals, motivators, notes } = b.profile;
-  const lists = [b.essentials, b.savings, b.luxuries, b.debts, b.accounts, b.assets, b.resources, b.expenses ?? [], b.goals ?? [], b.incomes ?? []];
+  const lists = [b.essentials, b.savings, b.luxuries, b.giving ?? [], b.debts, b.accounts, b.assets, b.resources, b.expenses ?? [], b.goals ?? [], b.incomes ?? []];
   const texts = [age, profession, goals, motivators, notes];
   return (
     fixed === 0 && extras === 0 && taxes === 0 && b.exchangeAuto !== false && lists.every((l) => l.length === 0) && texts.every((t) => t.trim() === "")
@@ -512,6 +606,16 @@ export function addIncome(b: Budget, i: Income): Budget {
 }
 
 export const removeIncome = (b: Budget, id: string): Budget => ({ ...b, incomes: (b.incomes ?? []).filter((i) => i.id !== id) });
+
+/** Edita un ingreso variable conservando su id. Sin cambios si no existe o el resultado no es válido. */
+export function updateIncome(b: Budget, id: string, patch: Partial<Omit<Income, "id">>): Budget {
+  const list = b.incomes ?? [];
+  const old = list.find((i) => i.id === id);
+  if (!old) return b;
+  const next: Income = { ...old, ...patch, id };
+  if (!(next.amount > 0) || next.amount > MAX_MONEY || !isValidIsoDate(next.date)) return b;
+  return { ...b, incomes: list.map((i) => (i.id === id ? next : i)).sort((x, y) => y.date.localeCompare(x.date)) };
+}
 
 /* ───────────── Guía de primeros pasos ───────────── */
 

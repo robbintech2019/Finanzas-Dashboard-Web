@@ -39,15 +39,15 @@
     - Revisar en el navegador que un usuario nuevo de CRC vea `₡` y no `US$`.
     - _Requisitos: 4.4, 4.5, 4.6_
 
-- [ ] 2. Lógica compartida: Donaciones, cuentas en gastos y edición
-  - [ ] 2.1 Esquema
+- [x] 2. Lógica compartida: Donaciones, cuentas en gastos y edición
+  - [x] 2.1 Esquema
     - `src/shared/schema.ts`:
       - `giving: z.array(itemSchema).max(MAX_ROWS).optional()`.
       - `ItemSection` suma `"giving"`.
       - `expenseSchema.account: id.optional()`.
       - `accountSchema.crc` acepta valores de `-1e12` a `1e12`.
     - _Requisitos: 6.1, 6.4, 7.2, 7.5, 8.1_
-  - [ ] 2.2 Cálculos y mutaciones en `src/shared/calc.ts`
+  - [x] 2.2 Cálculos y mutaciones en `src/shared/calc.ts`
     - `sectionItems(b, s)` devuelve `b[s] ?? []`. Se reemplazan todos los `b[s]` de `src/`.
     - `totals`: agregar `giving` y `pct.giving`, y sumarlo en `spent`. `SECTION_ORDER` y `needsOnboarding` incluyen `giving`.
     - `adjustAccount(b, accountId, delta)` solo toca `crc`. Si la cuenta no existe, no hace nada.
@@ -55,7 +55,7 @@
     - `updateExpense(b, id, patch)` y `updateIncome(b, id, patch)` validan monto mayor que 0 y fecha válida, conservan el id, vuelven a ordenar por fecha y ajustan la cuenta (devuelven a la anterior y restan de la nueva).
     - `removeAccount(b, id)`, `expensesUsingAccount(b, id)` y `sanitizeAccountRefs(b)`.
     - _Requisitos: 5.3, 5.4, 5.6, 6.2, 6.3, 7.2, 7.3, 7.4, 7.6, 7.8, 8.2_
-  - [ ] 2.3 Pruebas en `src/shared/calc.test.ts`
+  - [x] 2.3 Pruebas en `src/shared/calc.test.ts`
     - Casos de ejemplo para cada función nueva, incluido el cambio de mes al editar y el de cuenta.
     - Propiedades 1, 2, 3, 3b, 4 y 5 del diseño, con un generador aleatorio simple y semilla fija (sin dependencias nuevas).
     - _Requisitos: 5.3, 6.2, 6.3, 6.4, 7.2, 7.3, 7.4, 7.8, 8.4_

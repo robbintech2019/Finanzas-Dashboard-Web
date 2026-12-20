@@ -1,5 +1,5 @@
 import { Calendar } from "lucide-react";
-import { baseCurrency, profileKind, secondaryCurrency, totals, localToday, monthOf, nextPayday, variableIncome, toDisplay } from "../shared/calc";
+import { baseCurrency, sectionItems, profileKind, secondaryCurrency, totals, localToday, monthOf, nextPayday, variableIncome, toDisplay } from "../shared/calc";
 import { VariableIncomes } from "@/components/VariableIncomes";
 import { uid } from "../shared/defaults";
 import { currencySymbol, formatNextPayday, money, percent } from "../shared/format";
@@ -175,7 +175,7 @@ export function Presupuesto({ go }: { go: (p: string) => void }) {
       {kind !== "salaried" && <VariableIncomes />}
 
       {SECTIONS.map((s) => {
-        const rows = b[s.key];
+        const rows = sectionItems(b, s.key);
         const total = t[s.key];
         return (
           <Card key={s.key}>
@@ -197,15 +197,15 @@ export function Presupuesto({ go }: { go: (p: string) => void }) {
                     className="min-w-0 flex-1"
                     label={`Nombre del rubro en ${s.title}`}
                     value={r.name}
-                    onChange={(v) => update((x) => ({ ...x, [s.key]: x[s.key].map((i) => (i.id === r.id ? { ...i, name: v } : i)) }))}
+                    onChange={(v) => update((x) => ({ ...x, [s.key]: sectionItems(x, s.key).map((i) => (i.id === r.id ? { ...i, name: v } : i)) }))}
                   />
                   <AmountField
                     className="w-32 shrink-0 sm:w-40"
                     label={`Monto de ${r.name || "rubro"}`}
                     value={r.monthly}
-                    onChange={(v) => update((x) => ({ ...x, [s.key]: x[s.key].map((i) => (i.id === r.id ? { ...i, monthly: v } : i)) }))}
+                    onChange={(v) => update((x) => ({ ...x, [s.key]: sectionItems(x, s.key).map((i) => (i.id === r.id ? { ...i, monthly: v } : i)) }))}
                   />
-                  <DeleteButton label={`Quitar ${r.name || "rubro"}`} onClick={() => update((x) => ({ ...x, [s.key]: x[s.key].filter((i) => i.id !== r.id) }))} />
+                  <DeleteButton label={`Quitar ${r.name || "rubro"}`} onClick={() => update((x) => ({ ...x, [s.key]: sectionItems(x, s.key).filter((i) => i.id !== r.id) }))} />
                 </li>
               ))}
             </ul>
@@ -220,7 +220,7 @@ export function Presupuesto({ go }: { go: (p: string) => void }) {
                 <span className="num font-medium">{show(t.debts)}</span>
               </div>
             )}
-            <AddButton onClick={() => update((x) => ({ ...x, [s.key]: [...x[s.key], { id: uid(), name: "", monthly: 0 }].slice(0, 80) }))}>
+            <AddButton onClick={() => update((x) => ({ ...x, [s.key]: [...sectionItems(x, s.key), { id: uid(), name: "", monthly: 0 }].slice(0, 80) }))}>
               Añadir rubro
             </AddButton>
           </Card>

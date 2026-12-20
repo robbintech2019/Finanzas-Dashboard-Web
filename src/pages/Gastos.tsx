@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { addExpense, baseCurrency, localToday, monthOf, monthSpending, removeExpense, removeMonthExpenses, secondaryCurrency, shiftMonth, toDisplay } from "../shared/calc";
+import { addExpense, baseCurrency, sectionItems, localToday, monthOf, monthSpending, removeExpense, removeMonthExpenses, secondaryCurrency, shiftMonth, toDisplay } from "../shared/calc";
 import { uid } from "../shared/defaults";
 import { money } from "../shared/format";
 import { MAX_EXPENSES, fitsBodyLimit, isValidIsoDate, type ItemSection } from "../shared/schema";
@@ -14,7 +14,7 @@ const inputBase =
 const secondaryBtn =
   "fy-focus inline-flex min-h-11 items-center justify-center rounded-full border-[1.5px] border-border px-5 text-sm font-medium transition-colors hover:bg-[var(--fy-soft)]";
 
-const SECTION_LABEL: Record<ItemSection, string> = { essentials: "Esenciales", savings: "Ahorro del mes", luxuries: "Lujos" };
+const SECTION_LABEL: Record<ItemSection, string> = { essentials: "Esenciales", savings: "Ahorro del mes", luxuries: "Lujos", giving: "Donaciones y Regalos" };
 const SECTIONS: ItemSection[] = ["essentials", "savings", "luxuries"];
 
 const dateFmt = new Intl.DateTimeFormat("es-CR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
@@ -75,7 +75,7 @@ export function Gastos({ go }: { go: (p: string) => void }) {
   const catValue = catExists ? cat : "";
 
   const catOptions = [
-    ...SECTIONS.flatMap((s) => b[s].map((i) => ({ value: i.id, label: `${SECTION_LABEL[s]} · ${i.name.trim() || "Sin nombre"}` }))),
+    ...SECTIONS.flatMap((s) => sectionItems(b, s).map((i) => ({ value: i.id, label: `${SECTION_LABEL[s]} · ${i.name.trim() || "Sin nombre"}` }))),
     { value: "", label: "Sin rubro" },
   ];
   const catName = (id: string) => {
