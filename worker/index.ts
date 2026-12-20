@@ -4,28 +4,24 @@ import { MAX_BODY_BYTES, saveRequestSchema } from "../src/shared/schema";
 import { emptyBudget } from "../src/shared/defaults";
 import { getOfficialRate } from "./exchange";
 import { handleMcpRequest } from "./mcp";
+import { OWNER_ID, authRoutes, requireSession, type AuthEnv } from "./auth";
+import { constantTimeEqual } from "./crypto";
 
 type Env = {
   Bindings: {
     API_LIMITER?: RateLimit;
     MCP_TOKEN?: string;
     DEV_BYPASS_AUTH?: string;
+    /** Opcional: si existe, el asistente inicial pide este código antes de crear la cuenta (útil al publicar). */
+    SETUP_CODE?: string;
     DB: D1Database;
     ASSETS: Fetcher;
   };
+  Variables: AuthEnv["Variables"];
 };
 
-const USER_ID = "default";
-const enc = new TextEncoder();
-
-function constantTimeEqual(a: string, b: string): boolean {
-  const ab = enc.encode(a);
-  const bb = enc.encode(b);
-  if (ab.length !== bb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < ab.length; i++) diff |= ab[i]! ^ bb[i]!;
-  return diff === 0;
-}
+/** Dueño único: el MCP y la cuenta creada en el asistente usan este id (los datos previos ya están con él). */
+const USER_ID = OWNER_ID;
 
 const app = new Hono<Env>();
 
@@ -109,18 +105,6 @@ app.all("/mcp", bodyLimit({ maxSize: 32 * 1024, onError: (c) => c.json({ error: 
 
 /* ───────────── API de la aplicación web ───────────── */
 
-app.get("/api/exchange-rate", async (c) => {
-  if (await limited(c.env, `ip:${c.req.header("CF-Connecting-IP") ?? "x"}`)) return c.json({ error: "Demasiadas solicitudes" }, 429);
-  try {
-    const rate = await getOfficialRate();
-    c.header("Cache-Control", "public, max-age=900");
-    return c.json(rate);
-  } catch {
-    c.header("Cache-Control", "no-store");
-    return c.json({ error: "No se pudo consultar el tipo de cambio oficial" }, 502);
-  }
-});
-
 app.use("/api/*", async (c, next) => {
   c.header("Cache-Control", "no-store");
   c.header("X-Content-Type-Options", "nosniff");
@@ -137,8 +121,22 @@ app.use("/api/*", async (c, next) => {
   await next();
 });
 
-app.get("/api/budget", async (c) => {
-  const row = await c.env.DB.prepare("SELECT data, version, updated_at FROM budget WHERE user_id = ?").bind(USER_ID).first<{
+/* Login: después del middleware de /api/* (límite, Origin y Content-Type) y antes del 404. */
+app.route("/api/auth", authRoutes);
+
+app.get("/api/exchange-rate", requireSession, async (c) => {
+  try {
+    const rate = await getOfficialRate();
+    c.header("Cache-Control", "private, max-age=900");
+    return c.json(rate);
+  } catch {
+    c.header("Cache-Control", "no-store");
+    return c.json({ error: "No se pudo consultar el tipo de cambio oficial" }, 502);
+  }
+});
+
+app.get("/api/budget", requireSession, async (c) => {
+  const row = await c.env.DB.prepare("SELECT data, version, updated_at FROM budget WHERE user_id = ?").bind(c.var.userId).first<{
     data: string;
     version: number;
     updated_at: string;
@@ -147,7 +145,7 @@ app.get("/api/budget", async (c) => {
   return c.json({ budget: JSON.parse(row.data), version: row.version, updatedAt: row.updated_at });
 });
 
-app.put("/api/budget", bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ error: "Cuerpo demasiado grande" }, 413) }), async (c) => {
+app.put("/api/budget", requireSession, bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ error: "Cuerpo demasiado grande" }, 413) }), async (c) => {
   let raw: unknown;
   try {
     raw = await c.req.json();
@@ -163,8 +161,8 @@ app.put("/api/budget", bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.js
 
   const stmt =
     baseVersion === 0
-      ? c.env.DB.prepare("INSERT INTO budget (user_id, data, version, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(user_id) DO NOTHING").bind(USER_ID, data, now)
-      : c.env.DB.prepare("UPDATE budget SET data = ?, version = version + 1, updated_at = ? WHERE user_id = ? AND version = ?").bind(data, now, USER_ID, baseVersion);
+      ? c.env.DB.prepare("INSERT INTO budget (user_id, data, version, updated_at) VALUES (?, ?, 1, ?) ON CONFLICT(user_id) DO NOTHING").bind(c.var.userId, data, now)
+      : c.env.DB.prepare("UPDATE budget SET data = ?, version = version + 1, updated_at = ? WHERE user_id = ? AND version = ?").bind(data, now, c.var.userId, baseVersion);
 
   const res = await stmt.run();
   if (!res.meta.changes) return c.json({ error: "Conflicto: hay una versión más reciente" }, 409);

@@ -108,12 +108,12 @@
   - `src/pages/Perfil.tsx`: al restaurar un respaldo se aplica `sanitizeAccountRefs` antes de `update`.
   - _Requisitos: 7.1, 7.2, 7.5, 7.6, 7.7, 7.8, 8.2_
 
-- [ ] 7. Login en el Worker
-  - [ ] 7.1 Migración `migrations/0003_auth.sql`
+- [x] 7. Login en el Worker
+  - [x] 7.1 Migración `migrations/0003_auth.sql`
     - Tablas `users`, `sessions` e índice `sessions_user`, y `login_attempts`, como en el diseño.
     - Aplicarla con `npm run db:migrate:local`, sobre una copia de `.wrangler/state` hecha antes.
     - _Requisitos: 8.3_
-  - [ ] 7.2 `worker/auth.ts`
+  - [x] 7.2 `worker/auth.ts`
     - `hashPassword` y `verifyPassword` con PBKDF2-SHA256 (100,000 iteraciones y sal de 16 bytes), comparando en tiempo constante.
     - Sesiones: token de 32 bytes, se guarda `sha256` en base64url, vencen a los 30 días. Cookie `fz_session` con `HttpOnly`, `SameSite=Strict` y `Secure` solo con https.
     - Rutas:
@@ -125,14 +125,14 @@
     - Middleware `requireSession`, que pone `c.var.userId`.
     - Exportar las sentencias SQL como constantes para las pruebas.
     - _Requisitos: 1.5, 1.6, 1.7, 1.8, 1.9, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 3.1, 3.2_
-  - [ ] 7.3 Conectar en `worker/index.ts`
+  - [x] 7.3 Conectar en `worker/index.ts`
     - Montar `/api/auth` después de `app.use("/api/*")` y antes del 404 de `/api/*`.
     - `requireSession` en `/api/budget` y `/api/exchange-rate`. `GET` y `PUT` usan `c.var.userId`.
     - `/mcp` no cambia.
     - Agregar `SETUP_CODE?` al tipo `Env` y documentarlo en `.dev.vars.example`.
     - _Requisitos: 2.2, 2.10, 2.11_
-  - [ ] 7.4 Pruebas del Worker (`worker/auth.test.ts` y `worker/index.test.ts`)
-    - Extender `fakeDB` con las constantes SQL de `auth.ts`.
+  - [x] 7.4 Pruebas del Worker (`worker/auth.test.ts` y `worker/index.test.ts`)
+    - Base de prueba `worker/test-d1.ts`: SQLite en memoria (`node:sqlite`) con las migraciones reales, en lugar de una imitación.
     - Casos:
       - status;
       - setup una sola vez (el segundo responde 409);

@@ -5,3 +5,8 @@
 
 # Solo desarrollo local: permite usar /mcp en localhost sin MCP_TOKEN.
 DEV_BYPASS_AUTH=true
+
+# Opcional: código que pide el asistente inicial antes de crear la cuenta.
+# En local no hace falta. Al publicar la app, defínelo (wrangler secret put SETUP_CODE)
+# para que nadie más pueda crear la cuenta antes que tú.
+# SETUP_CODE=un-codigo-que-solo-tu-sepas
