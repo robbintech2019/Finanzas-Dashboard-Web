@@ -60,7 +60,7 @@
     - Propiedades 1, 2, 3, 3b, 4 y 5 del diseño, con un generador aleatorio simple y semilla fija (sin dependencias nuevas).
     - _Requisitos: 5.3, 6.2, 6.3, 6.4, 7.2, 7.3, 7.4, 7.8, 8.4_
 
-- [ ] 3. MCP: ajustes mínimos para no descuadrar saldos
+- [x] 3. MCP: ajustes mínimos para no descuadrar saldos
   - `worker/mcp-tools.ts`:
     - Tipo propio `McpSection = "essentials" | "savings" | "luxuries"` para su `SECTIONS` y para `sectionSchema`.
     - `edit_expense` pasa a usar `updateExpense`.

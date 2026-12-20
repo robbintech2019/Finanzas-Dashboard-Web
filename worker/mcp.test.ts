@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import app from "./index";
+import { emptyBudget } from "../src/shared/defaults";
 
 function fakeDB() {
   const budgets = new Map<string, { data: string; version: number; updated_at: string }>();
@@ -85,5 +86,30 @@ describe("Servidor MCP en modo self-hosted", () => {
       params: { name: "get_summary", arguments: { month: "2026-12" } },
     });
     expect(JSON.parse(sum.json.result.content[0].text).monthSpending.spent).toBe(15_000);
+  });
+
+  it("editar o borrar por MCP un gasto con cuenta ajusta el saldo, igual que la app", async () => {
+    const b = emptyBudget("USD");
+    b.accounts = [
+      { id: "a1", name: "Banco", bank: "", crc: 900, usd: 0, kind: "available" },
+      { id: "a2", name: "Efectivo", bank: "", crc: 50, usd: 0, kind: "available" },
+    ];
+    b.expenses = [
+      { id: "x1", date: "2026-12-10", cat: "", amount: 100, note: "", account: "a1" },
+      { id: "x2", date: "2026-12-11", cat: "", amount: 30, note: "", account: "a2" },
+    ];
+    fake.budgets.set("default", { data: JSON.stringify(b), version: 1, updated_at: "2026-12-10T00:00:00Z" });
+    const stored = () => JSON.parse(fake.budgets.get("default")!.data) as typeof b;
+    const call = (id: number, name: string, args: Record<string, unknown>) =>
+      mcpCall(TOKEN, { jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } });
+
+    expect((await call(1, "update_expense", { id: "x1", amount: 40 })).json.result.isError).toBeUndefined();
+    expect(stored().accounts.find((a) => a.id === "a1")!.crc).toBe(960);
+
+    expect((await call(2, "delete_expense", { id: "x1" })).json.result.isError).toBeUndefined();
+    expect(stored().accounts.find((a) => a.id === "a1")!.crc).toBe(1000);
+
+    expect((await call(3, "delete_account", { account: "Efectivo" })).json.result.isError).toBeUndefined();
+    expect(stored().expenses!.find((e) => e.id === "x2")!.account).toBeUndefined();
   });
 });

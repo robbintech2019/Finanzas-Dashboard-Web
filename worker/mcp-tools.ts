@@ -18,7 +18,9 @@ import {
   nextPayday,
   previewPayment,
   profileKind,
+  removeAccount,
   removeExpense,
+  updateExpense,
   removeIncome,
   removePayment,
 } from "../src/shared/calc";
@@ -309,15 +311,16 @@ export function registerCrudTools(server: McpServer, h: McpHelpers, perms: { can
           catName = cur.ok ? cur.item.name || "Sin nombre" : "Rubro borrado";
         }
 
-        const updated = {
-          ...existing,
+        // updateExpense ajusta el saldo de la cuenta de origen si el gasto tiene una (misma regla que la app).
+        const next = updateExpense(b, id, {
           amount: amount !== undefined ? round2(amount) : existing.amount,
           date: date !== undefined ? date.trim() : existing.date,
           note: note !== undefined ? note.trim().slice(0, 60) : existing.note,
           cat: catId,
-        };
-        const expenses = list.map((e) => (e.id === id ? updated : e)).sort((x, y) => y.date.localeCompare(x.date));
-        return { next: { ...b, expenses }, result: { expense: updated, categoryName: catName } };
+        });
+        if (next === b) return { error: "El gasto editado no es válido (monto o fecha)." };
+        const updated = (next.expenses ?? []).find((e) => e.id === id)!;
+        return { next, result: { expense: updated, categoryName: catName } };
       });
       return res.ok ? jsonResult(res.result) : errorResult(res.error);
     },
@@ -693,7 +696,8 @@ export function registerCrudTools(server: McpServer, h: McpHelpers, perms: { can
         const lookup = resolveByIdOrName(b.accounts, account, "la cuenta", true);
         if (!lookup.ok) return { error: lookup.error };
         const found = lookup.item;
-        const next = { ...b, accounts: b.accounts.filter((a) => a.id !== found.id) };
+        // removeAccount conserva los gastos de esa cuenta, pero sin cuenta.
+        const next = removeAccount(b, found.id);
         return { next, result: { deleted: found } };
       });
       return res.ok ? jsonResult(res.result) : errorResult(res.error);
