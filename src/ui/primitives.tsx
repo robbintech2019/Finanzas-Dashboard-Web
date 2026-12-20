@@ -1,9 +1,10 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Pencil, Plus, Trash2 } from "lucide-react";
 import { MCard } from "@/components/ui/fy";
 import { baseCurrency, fromDisplay, secondaryCurrency, toDisplay } from "../shared/calc";
 import { currencySymbol, formatTyped, parseTyped, typedDecimalSep, type DecimalSep } from "../shared/format";
 import { useBudget, useStore } from "../store";
+import { isValidIsoDate } from "../shared/schema";
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return <MCard className={className}>{children}</MCard>;
@@ -233,6 +234,21 @@ export const DeleteButton = ({ label, onClick }: { label: string; onClick: () =>
     <Trash2 size={18} aria-hidden />
   </IconButton>
 );
+
+/** Lápiz para editar un registro (mismo tamaño de 44 px que DeleteButton). */
+export const EditButton = ({ label, onClick }: { label: string; onClick: () => void }) => (
+  <IconButton label={label} onClick={onClick}>
+    <Pencil size={17} aria-hidden />
+  </IconButton>
+);
+
+/** Mensaje para una fecha de registro (gasto o ingreso): vacía, inválida o futura. null si está bien. */
+export function recordDateError(date: string, today: string, what: string): string | null {
+  if (date === "") return `Elige la fecha del ${what}.`;
+  if (!isValidIsoDate(date) || date < "2000-01-01") return "Escribe una fecha válida (desde el año 2000).";
+  if (date > today) return "La fecha no puede ser futura.";
+  return null;
+}
 
 export function AddButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (

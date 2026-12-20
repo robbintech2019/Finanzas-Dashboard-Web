@@ -82,13 +82,13 @@
   - Revisar en el navegador, en tema claro y oscuro, que el color se distinga del de Lujos y del rayado de «Disponible».
   - _Requisitos: 6.1, 6.2, 6.3, 6.4_
 
-- [ ] 5. Editar gastos e ingresos variables (lápiz)
-  - [ ] 5.1 Botón y campos reutilizables
+- [x] 5. Editar gastos e ingresos variables (lápiz)
+  - [x] 5.1 Botón y campos reutilizables
     - `src/ui/primitives.tsx`: `EditButton`, un `IconButton` con `Pencil` de lucide y el mismo tamaño de 44 px que `DeleteButton`.
     - `src/pages/Gastos.tsx`: sacar los campos del formulario de alta a un componente `ExpenseFields` y usarlo en el alta.
-    - `src/components/VariableIncomes.tsx`: lo mismo con `IncomeFields`.
+    - `src/components/VariableIncomes.tsx`: un `IncomeEditor` con los mismos tres campos (el alta queda como estaba).
     - _Requisitos: 5.1, 5.2_
-  - [ ] 5.2 Edición en la misma fila
+  - [x] 5.2 Edición en la misma fila
     - Estado `editingId`, con un solo registro en edición a la vez.
     - La fila en edición se muestra en un bloque `rounded-[14px] bg-muted p-3` con `ExpenseFields` o `IncomeFields`, y los botones «Guardar» y «Cancelar».
     - Al guardar se valida igual que al crear y se usa `updateExpense` o `updateIncome`, revisando `fitsBodyLimit`.
@@ -96,7 +96,7 @@
     - Al cancelar, el registro queda como estaba.
     - _Requisitos: 5.2, 5.3, 5.4, 5.5, 5.6, 5.7_
 
-- [ ] 6. Cuenta de origen en la interfaz
+- [x] 6. Cuenta de origen en la interfaz
   - `src/pages/Gastos.tsx`:
     - Selector «Cuenta» en `ExpenseFields`, con las opciones `Ninguna`, `Disponible hoy · {nombre}` y `Ahorro · {nombre}`.
     - En la lista, «desde {cuenta}».

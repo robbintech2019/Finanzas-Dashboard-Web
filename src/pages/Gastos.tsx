@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { addExpense, baseCurrency, sectionItems, localToday, monthOf, monthSpending, removeExpense, removeMonthExpenses, secondaryCurrency, shiftMonth, toDisplay } from "../shared/calc";
+import { accountKind, addExpense, baseCurrency, sectionItems, localToday, monthOf, monthSpending, removeExpense, removeMonthExpenses, secondaryCurrency, shiftMonth, toDisplay, updateExpense } from "../shared/calc";
 import { uid } from "../shared/defaults";
 import { money } from "../shared/format";
-import { MAX_EXPENSES, fitsBodyLimit, isValidIsoDate, type ItemSection } from "../shared/schema";
-import { AmountField, Card, CardHead, DeleteButton, Empty, SelectField, Stat, TextField } from "../ui/primitives";
+import { MAX_EXPENSES, fitsBodyLimit, isValidIsoDate, type Budget, type Expense, type ItemSection } from "../shared/schema";
+import { AmountField, Card, CardHead, DeleteButton, EditButton, Empty, SelectField, Stat, TextField, recordDateError } from "../ui/primitives";
 import { ViewHead } from "@/components/ui/fy";
 import { useBudget, useStore } from "../store";
 
@@ -42,6 +42,150 @@ function Bar({ ratio, label }: { ratio: number | null; label: string }) {
   );
 }
 
+type Option = { value: string; label: string };
+
+/** Opciones de cuenta de origen: «Ninguna» y las cuentas de «Tu dinero actual», agrupadas por tipo. */
+function accountOptions(b: Budget): Option[] {
+  const label = (k: "available" | "savings") => (k === "available" ? "Disponible hoy" : "Ahorro");
+  const sorted = [...b.accounts].sort((x, y) => (accountKind(x) === accountKind(y) ? 0 : accountKind(x) === "available" ? -1 : 1));
+  return [{ value: "", label: "Ninguna" }, ...sorted.map((a) => ({ value: a.id, label: `${label(accountKind(a))} · ${a.name.trim() || "Sin nombre"}` }))];
+}
+
+/** Campos de un gasto (alta y edición). `suffix` distingue las etiquetas accesibles del formulario de edición. */
+function ExpenseFields({
+  amount,
+  setAmount,
+  cat,
+  setCat,
+  catOptions,
+  account,
+  setAccount,
+  accOptions,
+  date,
+  setDate,
+  note,
+  setNote,
+  max,
+  suffix = "",
+}: {
+  amount: number;
+  setAmount: (v: number) => void;
+  cat: string;
+  setCat: (v: string) => void;
+  catOptions: Option[];
+  account: string;
+  setAccount: (v: string) => void;
+  accOptions: Option[];
+  date: string;
+  setDate: (v: string) => void;
+  note: string;
+  setNote: (v: string) => void;
+  max: string;
+  suffix?: string;
+}) {
+  return (
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <label className="block text-xs font-medium text-muted-foreground">
+        Monto
+        <AmountField className="mt-1" label={`Monto del gasto${suffix}`} periodic={false} value={amount} onChange={setAmount} />
+      </label>
+      <label className="block text-xs font-medium text-muted-foreground">
+        Rubro
+        <SelectField className="mt-1" label={`Rubro del gasto${suffix}`} value={cat} onChange={setCat} options={catOptions} />
+      </label>
+      {accOptions.length > 1 && (
+        <label className="block text-xs font-medium text-muted-foreground sm:col-span-2">
+          Cuenta (opcional)
+          <SelectField className="mt-1" label={`Cuenta de la que sale el gasto${suffix}`} value={account} onChange={setAccount} options={accOptions} />
+        </label>
+      )}
+      <label className="block text-xs font-medium text-muted-foreground">
+        Fecha
+        <input
+          type="date"
+          aria-label={`Fecha del gasto${suffix}`}
+          className={`${inputBase} mt-1`}
+          value={date}
+          min="2000-01-01"
+          max={max}
+          onChange={(e) => setDate(e.target.value)}
+        />
+      </label>
+      <label className="block text-xs font-medium text-muted-foreground">
+        Nota (opcional)
+        <TextField className="mt-1" label={`Nota del gasto${suffix}`} placeholder="Ej. Supermercado" max={60} value={note} onChange={setNote} />
+      </label>
+    </div>
+  );
+}
+
+/** Edición en la misma fila de un gasto anotado. */
+function ExpenseEditor({
+  e,
+  catOptions,
+  catExists,
+  onSave,
+  onCancel,
+}: {
+  e: Expense;
+  catOptions: Option[];
+  catExists: (id: string) => boolean;
+  onSave: (patch: Partial<Omit<Expense, "id">>) => string | null;
+  onCancel: () => void;
+}) {
+  const b = useBudget();
+  const now = localToday();
+  const [amount, setAmount] = useState(e.amount);
+  // Si el rubro original se borró, arranca en «Sin rubro» (no se puede guardar un rubro que ya no existe).
+  const [cat, setCat] = useState(catExists(e.cat) ? e.cat : "");
+  const [account, setAccount] = useState(e.account && b.accounts.some((a) => a.id === e.account) ? e.account : "");
+  const [date, setDate] = useState(e.date);
+  const [note, setNote] = useState(e.note);
+  const [error, setError] = useState<string | null>(null);
+  const dateError = recordDateError(date, now, "gasto");
+
+  const save = () => {
+    if (!(amount > 0)) return setError("Escribe un monto mayor que cero.");
+    if (dateError) return setError(dateError);
+    setError(onSave({ amount, cat, date, note: note.trim().slice(0, 60), account: account || undefined }));
+  };
+
+  return (
+    <div className="rounded-[14px] bg-muted p-3">
+      <ExpenseFields
+        amount={amount}
+        setAmount={setAmount}
+        cat={cat}
+        setCat={setCat}
+        catOptions={catOptions}
+        account={account}
+        setAccount={setAccount}
+        accOptions={accountOptions(b)}
+        date={date}
+        setDate={setDate}
+        note={note}
+        setNote={setNote}
+        max={now}
+        suffix=" (editando)"
+      />
+      {e.cat !== "" && !catExists(e.cat) && <p className="mt-2 text-xs text-muted-foreground">El rubro original de este gasto se borró; elige otro o déjalo sin rubro.</p>}
+      {(error || dateError) && (
+        <p role="alert" className="mt-2 text-sm text-[var(--fy-rose)]">
+          {error ?? dateError}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={save} className="fy-primary fy-focus inline-flex h-11 items-center justify-center rounded-full px-5 text-sm font-medium">
+          Guardar
+        </button>
+        <button type="button" onClick={onCancel} className={secondaryBtn}>
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function Gastos({ go }: { go: (p: string) => void }) {
   const b = useBudget();
   const { update, view } = useStore();
@@ -54,8 +198,10 @@ export function Gastos({ go }: { go: (p: string) => void }) {
   const [cat, setCat] = useState(firstEssential);
   const [date, setDate] = useState(now);
   const [note, setNote] = useState("");
+  const [account, setAccount] = useState("");
   const [announce, setAnnounce] = useState("");
   const [tooBig, setTooBig] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const baseCur = baseCurrency(b);
   const secCur = secondaryCurrency(baseCur);
@@ -85,6 +231,18 @@ export function Gastos({ go }: { go: (p: string) => void }) {
     return it ? it.name.trim() || "Sin nombre" : "Rubro borrado";
   };
 
+  const accOptions = accountOptions(b);
+  const accountValue = b.accounts.some((a) => a.id === account) ? account : "";
+  const accountName = (id: string | undefined) => {
+    const a = id ? b.accounts.find((x) => x.id === id) : undefined;
+    return a ? a.name.trim() || "Sin nombre" : null;
+  };
+  /** Aviso si la cuenta quedó en negativo después de un gasto. */
+  const negativeNote = (next: Budget, id: string | undefined) => {
+    const a = id ? next.accounts.find((x) => x.id === id) : undefined;
+    return a && a.crc < 0 ? ` ${a.name.trim() || "La cuenta"} quedó en negativo.` : "";
+  };
+
   const goMonth = (m: string) => {
     setMonth(m);
     setDate(defaultDate(m));
@@ -92,8 +250,9 @@ export function Gastos({ go }: { go: (p: string) => void }) {
 
   const save = () => {
     if (!canSave) return;
-    const e = { id: uid(), date, cat: catValue, amount, note: note.trim().slice(0, 60) };
-    if (!fitsBodyLimit(addExpense(b, e))) {
+    const e: Expense = { id: uid(), date, cat: catValue, amount, note: note.trim().slice(0, 60), ...(accountValue ? { account: accountValue } : {}) };
+    const next = addExpense(b, e);
+    if (!fitsBodyLimit(next)) {
       setTooBig(true);
       return;
     }
@@ -102,7 +261,18 @@ export function Gastos({ go }: { go: (p: string) => void }) {
     setAmount(0);
     setNote("");
     setMonth(monthOf(date));
-    setAnnounce("Gasto anotado");
+    setAnnounce(`Gasto anotado.${negativeNote(next, e.account)}`);
+  };
+
+  const saveEdit = (id: string, patch: Partial<Omit<Expense, "id">>): string | null => {
+    const next = updateExpense(b, id, patch);
+    if (next === b) return "No se pudo guardar: revisa el monto y la fecha.";
+    if (!fitsBodyLimit(next)) return "Tu presupuesto ya no tiene espacio. Borra gastos o pagos antiguos.";
+    update((x) => updateExpense(x, id, patch));
+    setEditingId(null);
+    const newMonth = patch.date ? monthOf(patch.date) : month;
+    setAnnounce(`${newMonth !== month ? `Gasto movido a ${fmtMonth(newMonth)}.` : "Gasto actualizado."}${negativeNote(next, patch.account)}`);
+    return null;
   };
 
   const totalRatio = sp.budget > 0 ? sp.spent / sp.budget : sp.spent > 0 ? Infinity : null;
@@ -158,32 +328,24 @@ export function Gastos({ go }: { go: (p: string) => void }) {
 
       <Card>
         <CardHead title="Anotar gasto" />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <label className="block text-xs font-medium text-muted-foreground">
-            Monto
-            <AmountField className="mt-1" label="Monto del gasto" periodic={false} value={amount} onChange={setAmount} />
-          </label>
-          <label className="block text-xs font-medium text-muted-foreground">
-            Rubro
-            <SelectField className="mt-1" label="Rubro del gasto" value={catValue} onChange={setCat} options={catOptions} />
-          </label>
-          <label className="block text-xs font-medium text-muted-foreground">
-            Fecha
-            <input
-              type="date"
-              aria-label="Fecha del gasto"
-              className={`${inputBase} mt-1`}
-              value={date}
-              min="2000-01-01"
-              max={now}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </label>
-          <label className="block text-xs font-medium text-muted-foreground">
-            Nota (opcional)
-            <TextField className="mt-1" label="Nota del gasto" placeholder="Ej. AutoMercado" max={60} value={note} onChange={setNote} />
-          </label>
-        </div>
+        <ExpenseFields
+          amount={amount}
+          setAmount={(v) => {
+            setAmount(v);
+            setAnnounce("");
+          }}
+          cat={catValue}
+          setCat={setCat}
+          catOptions={catOptions}
+          account={accountValue}
+          setAccount={setAccount}
+          accOptions={accOptions}
+          date={date}
+          setDate={setDate}
+          note={note}
+          setNote={setNote}
+          max={now}
+        />
         {!validDate && (
           <p role="alert" className="mt-3 text-sm text-[var(--fy-rose)]">
             {date === "" ? "Elige la fecha del gasto." : dateOk ? "La fecha no puede ser futura." : "Escribe una fecha válida (desde el año 2000)."}
@@ -224,7 +386,7 @@ export function Gastos({ go }: { go: (p: string) => void }) {
             Anotar gasto
           </button>
         </div>
-        <p role="status" aria-live="polite" className="sr-only">
+        <p role="status" aria-live="polite" className={`mt-2 text-sm ${announce.includes("negativo") ? "text-[var(--fy-rose)]" : "text-[var(--good)]"}`}>
           {announce}
         </p>
       </Card>
@@ -284,25 +446,42 @@ export function Gastos({ go }: { go: (p: string) => void }) {
           <Empty>Aún no anotaste gastos en {label}.</Empty>
         ) : (
           <ul className="divide-y divide-border">
-            {expenses.map((e) => (
-              <li key={e.id} className="flex items-center gap-2 py-1.5">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-                    <span>
-                      {fmtDate(e.date)} · {catName(e.cat)}
-                    </span>
-                    <strong className="num">{show(e.amount)}</strong>
+            {expenses.map((e) =>
+              editingId === e.id ? (
+                <li key={e.id} className="py-2">
+                  <ExpenseEditor
+                    e={e}
+                    catOptions={catOptions}
+                    catExists={(id) => id === "" || allItems.some((i) => i.id === id)}
+                    onSave={(patch) => saveEdit(e.id, patch)}
+                    onCancel={() => setEditingId(null)}
+                  />
+                </li>
+              ) : (
+                <li key={e.id} className="flex items-center gap-1 py-1.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                      <span>
+                        {fmtDate(e.date)} · {catName(e.cat)}
+                        {accountName(e.account) && <span className="text-muted-foreground"> · desde {accountName(e.account)}</span>}
+                      </span>
+                      <strong className="num">{show(e.amount)}</strong>
+                    </div>
+                    {e.note && <div className="break-words text-xs text-muted-foreground">{e.note}</div>}
                   </div>
-                  {e.note && <div className="break-words text-xs text-muted-foreground">{e.note}</div>}
-                </div>
-                <DeleteButton
-                  label={`Borrar gasto de ${show(e.amount)} del ${fmtDate(e.date)}`}
-                  onClick={() => {
-                    if (window.confirm("¿Borrar este gasto?")) update((x) => removeExpense(x, e.id));
-                  }}
-                />
-              </li>
-            ))}
+                  <EditButton label={`Editar gasto de ${show(e.amount)} del ${fmtDate(e.date)}`} onClick={() => setEditingId(e.id)} />
+                  <DeleteButton
+                    label={`Borrar gasto de ${show(e.amount)} del ${fmtDate(e.date)}`}
+                    onClick={() => {
+                      if (window.confirm(e.account && accountName(e.account) ? `¿Borrar este gasto? Su monto vuelve a ${accountName(e.account)}.` : "¿Borrar este gasto?")) {
+                        update((x) => removeExpense(x, e.id));
+                        if (editingId === e.id) setEditingId(null);
+                      }
+                    }}
+                  />
+                </li>
+              ),
+            )}
           </ul>
         )}
         {month < thisMonth && expenses.length > 0 && (
@@ -311,7 +490,7 @@ export function Gastos({ go }: { go: (p: string) => void }) {
               type="button"
               className={secondaryBtn}
               onClick={() => {
-                if (window.confirm(`Se borrarán ${expenses.length} gastos de ${label}. No se puede deshacer.`)) update((x) => removeMonthExpenses(x, month));
+                if (window.confirm(`Se borrarán ${expenses.length} gastos de ${label}. Los saldos de tus cuentas no cambian. No se puede deshacer.`)) update((x) => removeMonthExpenses(x, month));
               }}
             >
               Borrar todos los gastos de {label}

@@ -3,7 +3,7 @@ import { Check, Copy, Download, Link2, Monitor, Moon, Sun, TriangleAlert, Upload
 import { Card, CardHead, SelectField, TextField } from "../ui/primitives";
 import { ViewHead } from "@/components/ui/fy";
 import { ProfileKindPicker } from "@/components/ProfileOnboarding";
-import { baseCurrency, localToday, profileKind, setGuideHidden } from "../shared/calc";
+import { baseCurrency, localToday, profileKind, sanitizeAccountRefs, setGuideHidden } from "../shared/calc";
 import { CURRENCY_META } from "../shared/format";
 import { CURRENCIES, budgetSchema, fitsBodyLimit, type BaseCurrency } from "../shared/schema";
 import { useBudget, useStore } from "../store";
@@ -151,7 +151,9 @@ function BackupCard() {
         return;
       }
       if (!window.confirm("¿Reemplazar tus datos actuales con este respaldo?")) return;
-      update(() => parsed.data);
+      // Un gasto que apunta a una cuenta que no está en el respaldo queda sin cuenta.
+      const data = sanitizeAccountRefs(parsed.data);
+      update(() => data);
       setMsg({ ok: true, text: "Respaldo restaurado y guardado." });
     } catch {
       setMsg({ ok: false, text: "No se pudo leer el archivo JSON." });

@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { baseCurrency, addIncome, localToday, monthOf, removeIncome, toDisplay, variableIncome, secondaryCurrency } from "../shared/calc";
+import { baseCurrency, addIncome, localToday, monthOf, removeIncome, toDisplay, updateIncome, variableIncome, secondaryCurrency } from "../shared/calc";
 import { uid } from "../shared/defaults";
 import { money } from "../shared/format";
-import { MAX_INCOMES, fitsBodyLimit, isValidIsoDate, type IncomeBasis } from "../shared/schema";
-import { AmountField, Card, CardHead, DeleteButton, SelectField, TextField } from "../ui/primitives";
+import { MAX_INCOMES, fitsBodyLimit, isValidIsoDate, type Income, type IncomeBasis } from "../shared/schema";
+import { AmountField, Card, CardHead, DeleteButton, EditButton, SelectField, TextField, recordDateError } from "../ui/primitives";
 import { useBudget, useStore } from "../store";
 
 const inputBase =
@@ -19,6 +19,55 @@ const BASIS_OPTIONS: { value: IncomeBasis; label: string }[] = [
   { value: "lowest", label: "El mes más bajo (más prudente)" },
 ];
 
+const secondaryBtn =
+  "fy-focus inline-flex min-h-11 items-center justify-center rounded-full border-[1.5px] border-border px-5 text-sm font-medium transition-colors hover:bg-[var(--fy-soft)]";
+
+/** Edición en la misma fila de un ingreso variable anotado (monto, fecha y nota). */
+function IncomeEditor({ i, onSave, onCancel }: { i: Income; onSave: (patch: Partial<Omit<Income, "id">>) => string | null; onCancel: () => void }) {
+  const now = localToday();
+  const [amount, setAmount] = useState(i.amount);
+  const [date, setDate] = useState(i.date);
+  const [note, setNote] = useState(i.note);
+  const [error, setError] = useState<string | null>(null);
+  const dateError = recordDateError(date, now, "ingreso");
+  const save = () => {
+    if (!(amount > 0)) return setError("Escribe un monto mayor que cero.");
+    if (dateError) return setError(dateError);
+    setError(onSave({ amount, date, note: note.trim().slice(0, 60) }));
+  };
+  return (
+    <div className="rounded-[14px] bg-card p-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="block text-xs font-medium text-muted-foreground">
+          Monto
+          <AmountField className="mt-1" label="Monto del ingreso (editando)" periodic={false} value={amount} onChange={setAmount} />
+        </label>
+        <label className="block text-xs font-medium text-muted-foreground">
+          Fecha
+          <input type="date" aria-label="Fecha del ingreso (editando)" className={`${inputBase} mt-1`} value={date} min="2000-01-01" max={now} onChange={(e) => setDate(e.target.value)} />
+        </label>
+        <label className="block text-xs font-medium text-muted-foreground sm:col-span-2">
+          Nota (opcional)
+          <TextField className="mt-1" label="Nota del ingreso (editando)" placeholder="Ej. Proyecto para cliente X" max={60} value={note} onChange={setNote} />
+        </label>
+      </div>
+      {(error || dateError) && (
+        <p role="alert" className="mt-2 text-sm text-[var(--fy-rose)]">
+          {error ?? dateError}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={save} className="fy-primary fy-focus inline-flex h-11 items-center justify-center rounded-full px-5 text-sm font-medium">
+          Guardar
+        </button>
+        <button type="button" onClick={onCancel} className={secondaryBtn}>
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function VariableIncomes() {
   const b = useBudget();
   const { update, view, status } = useStore();
@@ -29,6 +78,7 @@ export function VariableIncomes() {
   const [note, setNote] = useState("");
   const [tooBig, setTooBig] = useState(false);
   const [saved, setSaved] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   const baseCur = baseCurrency(b);
   const activeCur = view.currency === baseCur || view.currency === secondaryCurrency(baseCur) ? view.currency : baseCur;
@@ -53,6 +103,16 @@ export function VariableIncomes() {
     setAmount(0);
     setNote("");
     setSaved("Ingreso anotado");
+  };
+
+  const saveEdit = (id: string, patch: Partial<Omit<Income, "id">>): string | null => {
+    const next = updateIncome(b, id, patch);
+    if (next === b) return "No se pudo guardar: revisa el monto y la fecha.";
+    if (!fitsBodyLimit(next)) return "Tu presupuesto ya no tiene espacio. Borra ingresos o gastos antiguos.";
+    update((x) => updateIncome(x, id, patch));
+    setEditingId(null);
+    setSaved("Ingreso actualizado");
+    return null;
   };
 
   const pct = vi.estimate > 0 ? Math.min(100, Math.max(0, Math.round((vi.current / vi.estimate) * 100))) : 0;
@@ -181,23 +241,33 @@ export function VariableIncomes() {
         <details className="mt-4 rounded-[14px] bg-muted px-3 py-1">
           <summary className="fy-focus flex min-h-11 cursor-pointer items-center text-sm font-medium">Historial de ingresos ({incomes.length})</summary>
           <ul className="divide-y divide-border">
-            {incomes.map((i) => (
-              <li key={i.id} className="flex items-center gap-2 py-1.5">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-                    <span>{fmtDate(i.date)}</span>
-                    <strong className="num">{show(i.amount)}</strong>
+            {incomes.map((i) =>
+              editingId === i.id ? (
+                <li key={i.id} className="py-2">
+                  <IncomeEditor i={i} onSave={(patch) => saveEdit(i.id, patch)} onCancel={() => setEditingId(null)} />
+                </li>
+              ) : (
+                <li key={i.id} className="flex items-center gap-1 py-1.5">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                      <span>{fmtDate(i.date)}</span>
+                      <strong className="num">{show(i.amount)}</strong>
+                    </div>
+                    {i.note && <div className="truncate text-xs text-muted-foreground">{i.note}</div>}
                   </div>
-                  {i.note && <div className="truncate text-xs text-muted-foreground">{i.note}</div>}
-                </div>
-                <DeleteButton
-                  label={`Borrar ingreso de ${show(i.amount)} del ${fmtDate(i.date)}`}
-                  onClick={() => {
-                    if (window.confirm("¿Borrar este ingreso?")) update((x) => removeIncome(x, i.id));
-                  }}
-                />
-              </li>
-            ))}
+                  <EditButton label={`Editar ingreso de ${show(i.amount)} del ${fmtDate(i.date)}`} onClick={() => setEditingId(i.id)} />
+                  <DeleteButton
+                    label={`Borrar ingreso de ${show(i.amount)} del ${fmtDate(i.date)}`}
+                    onClick={() => {
+                      if (window.confirm("¿Borrar este ingreso?")) {
+                        update((x) => removeIncome(x, i.id));
+                        if (editingId === i.id) setEditingId(null);
+                      }
+                    }}
+                  />
+                </li>
+              ),
+            )}
           </ul>
         </details>
       )}

@@ -1,4 +1,4 @@
-import { accountKind, baseCurrency, emergencyCoverage, hasAssets, netWorth, secondaryCurrency, toDisplay } from "../shared/calc";
+import { accountKind, baseCurrency, emergencyCoverage, expensesUsingAccount, hasAssets, netWorth, removeAccount, secondaryCurrency, toDisplay } from "../shared/calc";
 import { uid } from "../shared/defaults";
 import { currencySymbol, money, oneDecimal } from "../shared/format";
 import type { AccountKind, Asset } from "../shared/schema";
@@ -86,7 +86,15 @@ export function Ahorros() {
                       value={a.name}
                       onChange={(v) => patchAcc(a.id, { name: v })}
                     />
-                    <DeleteButton label={`Quitar ${a.name || "cuenta"}`} onClick={() => update((x) => ({ ...x, accounts: x.accounts.filter((i) => i.id !== a.id) }))} />
+                    <DeleteButton
+                      label={`Quitar ${a.name || "cuenta"}`}
+                      onClick={() => {
+                        const used = expensesUsingAccount(b, a.id);
+                        const name = a.name.trim() || "esta cuenta";
+                        if (used > 0 && !window.confirm(`${used === 1 ? "1 gasto sale" : `${used} gastos salen`} de ${name}. Si la quitas, ${used === 1 ? "quedará" : "quedarán"} sin cuenta (los montos no cambian). ¿Quitar la cuenta?`)) return;
+                        update((x) => removeAccount(x, a.id));
+                      }}
+                    />
                   </div>
                   <div className={`mt-2 grid grid-cols-1 gap-2 ${dualCurrency ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
                     <TextField
@@ -96,7 +104,16 @@ export function Ahorros() {
                       onChange={(v) => patchAcc(a.id, { bank: v })}
                     />
                     {/* `crc` guarda el monto en la moneda principal; el campo en dólares solo aplica a cuentas bimoneda en colones. */}
-                    <NumberField label={dualCurrency ? "Monto en colones" : "Monto"} prefix={currencySymbol(baseCur)} value={a.crc} onChange={(v) => patchAcc(a.id, { crc: v })} />
+                    <div>
+                      <NumberField
+                        label={dualCurrency ? "Monto en colones" : "Monto"}
+                        prefix={currencySymbol(baseCur)}
+                        allowNegative
+                        value={a.crc}
+                        onChange={(v) => patchAcc(a.id, { crc: v })}
+                      />
+                      {a.crc < 0 && <p className="mt-1 text-xs text-[var(--fy-rose)]">Saldo en negativo: los gastos anotados superan lo que tenía la cuenta.</p>}
+                    </div>
                     {dualCurrency && <NumberField label="Monto en dólares" prefix="$" value={a.usd} onChange={(v) => patchAcc(a.id, { usd: v })} />}
                   </div>
                 </li>
