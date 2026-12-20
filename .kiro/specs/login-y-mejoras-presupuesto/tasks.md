@@ -1,0 +1,209 @@
+# Plan de implementación
+
+## Reglas para todas las tareas
+
+- Se trabaja en la rama `adapt-usd-puerto-rico`. La base es el commit `90845a8`, que contiene la adaptación a dólares.
+- Cada tarea termina con `npm run typecheck && npm test && npm run build` en verde y un commit propio. El mensaje del commit va en español, con la línea `Co-Authored-By`.
+- La lógica va en `src/shared/` y es pura. Los cambios al presupuesto son funciones `(b) => Budget`. En la interfaz se aplican con `update(...)` y en MCP con `mutateBudget(...)`.
+- Los textos visibles, los comentarios y los nombres de las pruebas van en español.
+- Nunca se usan tus datos reales. Para probar en el navegador:
+  1. Copiar `.wrangler/state` a `.wrangler/state.respaldo-<fecha>`.
+  2. Probar.
+  3. Restaurar la copia al terminar.
+
+---
+
+- [ ] 1. Moneda: `US$`, presupuesto nuevo sin moneda fija y vista en la moneda principal
+  - [ ] 1.1 Ajustes de formato y del presupuesto vacío
+    - `src/shared/format.ts`:
+      - `CURRENCY_META.USD.symbol = "US$"`.
+      - Función nueva `suggestCurrency(langs: readonly string[]): BaseCurrency`. Toma la región de la etiqueta de idioma: PR o US → USD; CR → CRC; MX → MXN; CO → COP; CL → CLP; PE → PEN; AR → ARS; ES y zona euro → EUR; cualquier otra → USD.
+      - Soporte de signo en `formatTyped` y `parseTyped`, con un parámetro `allowNegative` (por defecto `false`).
+    - `src/shared/defaults.ts`:
+      - `emptyBudget(base: BaseCurrency = "CRC")` con `baseCurrency: base` y `exchangeRate: base === "CRC" ? 445 : 1`.
+      - Quitar `DEFAULT_BASE_CURRENCY`.
+    - Pruebas en `format.test.ts`:
+      - `suggestCurrency` con `es-PR`, `en-US`, `es-CR`, `es-ES`, `fr` y lista vacía.
+      - Ida y vuelta con signo (propiedad 7, con generador aleatorio y semilla fija).
+      - `emptyBudget("USD")`.
+    - _Requisitos: 4.1, 4.2, 7.5_
+  - [ ] 1.2 Campo numérico con símbolos largos y saldos negativos
+    - `src/ui/primitives.tsx`, `NumberField`:
+      - Cambiar `pl-8` por un relleno izquierdo calculado según el largo del símbolo (`calc(${prefix.length}ch + 1.25rem)`).
+      - Prop nueva `allowNegative`, que se pasa a `formatTyped` y `parseTyped`.
+    - Revisar a la vista que `US$`, `MX$` y `COP` no se monten encima del número.
+    - _Requisitos: 4.3, 7.5_
+  - [ ] 1.3 La vista arranca en la moneda principal
+    - `src/store.tsx`:
+      - `loadView()` devuelve `currency: null` si no hay nada guardado.
+      - Al cargar el presupuesto, si la moneda de vista es `null` o no es la principal ni la secundaria, se usa la principal.
+      - El tipo de cambio de Hacienda solo se consulta cuando la moneda principal es CRC.
+    - `src/pages/Perfil.tsx`: al cambiar la moneda principal, conservar `setView({ currency: next })`.
+    - Revisar en el navegador que un usuario nuevo de CRC vea `₡` y no `US$`.
+    - _Requisitos: 4.4, 4.5, 4.6_
+
+- [ ] 2. Lógica compartida: Donaciones, cuentas en gastos y edición
+  - [ ] 2.1 Esquema
+    - `src/shared/schema.ts`:
+      - `giving: z.array(itemSchema).max(MAX_ROWS).optional()`.
+      - `ItemSection` suma `"giving"`.
+      - `expenseSchema.account: id.optional()`.
+      - `accountSchema.crc` acepta valores de `-1e12` a `1e12`.
+    - _Requisitos: 6.1, 6.4, 7.2, 7.5, 8.1_
+  - [ ] 2.2 Cálculos y mutaciones en `src/shared/calc.ts`
+    - `sectionItems(b, s)` devuelve `b[s] ?? []`. Se reemplazan todos los `b[s]` de `src/`.
+    - `totals`: agregar `giving` y `pct.giving`, y sumarlo en `spent`. `SECTION_ORDER` y `needsOnboarding` incluyen `giving`.
+    - `adjustAccount(b, accountId, delta)` solo toca `crc`. Si la cuenta no existe, no hace nada.
+    - `addExpense` descuenta el monto de la cuenta y quita `account` si la cuenta no existe. `removeExpense` lo devuelve. `removeMonthExpenses` no toca los saldos.
+    - `updateExpense(b, id, patch)` y `updateIncome(b, id, patch)` validan monto mayor que 0 y fecha válida, conservan el id, vuelven a ordenar por fecha y ajustan la cuenta (devuelven a la anterior y restan de la nueva).
+    - `removeAccount(b, id)`, `expensesUsingAccount(b, id)` y `sanitizeAccountRefs(b)`.
+    - _Requisitos: 5.3, 5.4, 5.6, 6.2, 6.3, 7.2, 7.3, 7.4, 7.6, 7.8, 8.2_
+  - [ ] 2.3 Pruebas en `src/shared/calc.test.ts`
+    - Casos de ejemplo para cada función nueva, incluido el cambio de mes al editar y el de cuenta.
+    - Propiedades 1, 2, 3, 3b, 4 y 5 del diseño, con un generador aleatorio simple y semilla fija (sin dependencias nuevas).
+    - _Requisitos: 5.3, 6.2, 6.3, 6.4, 7.2, 7.3, 7.4, 7.8, 8.4_
+
+- [ ] 3. MCP: ajustes mínimos para no descuadrar saldos
+  - `worker/mcp-tools.ts`:
+    - Tipo propio `McpSection = "essentials" | "savings" | "luxuries"` para su `SECTIONS` y para `sectionSchema`.
+    - `edit_expense` pasa a usar `updateExpense`.
+    - `delete_account` pasa a usar `removeAccount`.
+    - Confirmar que `delete_expense` sigue usando `removeExpense`.
+  - `worker/mcp.ts`: revisar `get_expenses` y `add_expense` con el nuevo tipo de sección. Una categoría de `giving` se muestra como «Sin rubro».
+  - Pruebas en `worker/mcp.test.ts`: editar y borrar por MCP un gasto con cuenta ajusta el saldo. El conteo de herramientas sigue en 31.
+  - _Requisitos: 7.9_
+
+- [ ] 4. Interfaz de «Donaciones y Regalos»
+  - `src/styles.css`: token `--fy-give` para el tema claro y el oscuro, de la misma familia de acento.
+  - `src/pages/Presupuesto.tsx`: cuarta entrada en `SECTIONS` («Donaciones y Regalos», con la pista «Lo que das a otros: donaciones, ofrendas y regalos»), usando `sectionItems`.
+  - `src/pages/Gastos.tsx`: `SECTION_LABEL` y `SECTIONS` suman `giving`. El selector de rubro y «Por rubro» la incluyen.
+  - `src/pages/Resumen.tsx`:
+    - Segmento `give` en el gráfico, `KIND_LABEL.give` y filas en «Mayores rubros».
+    - En la guía 50/30/20, «Gustos» pasa a ser `luxuries + giving`, con el detalle «Lujos y donaciones».
+    - Mover el cálculo de la guía a `budgetRule(t)` en `src/shared/calc.ts`, que devuelve las líneas, para dejar lista la guía configurable del backlog. Agregar su prueba.
+    - Actualizar el texto «Añade tus gastos» para mencionar donaciones.
+  - Revisar en el navegador, en tema claro y oscuro, que el color se distinga del de Lujos y del rayado de «Disponible».
+  - _Requisitos: 6.1, 6.2, 6.3, 6.4_
+
+- [ ] 5. Editar gastos e ingresos variables (lápiz)
+  - [ ] 5.1 Botón y campos reutilizables
+    - `src/ui/primitives.tsx`: `EditButton`, un `IconButton` con `Pencil` de lucide y el mismo tamaño de 44 px que `DeleteButton`.
+    - `src/pages/Gastos.tsx`: sacar los campos del formulario de alta a un componente `ExpenseFields` y usarlo en el alta.
+    - `src/components/VariableIncomes.tsx`: lo mismo con `IncomeFields`.
+    - _Requisitos: 5.1, 5.2_
+  - [ ] 5.2 Edición en la misma fila
+    - Estado `editingId`, con un solo registro en edición a la vez.
+    - La fila en edición se muestra en un bloque `rounded-[14px] bg-muted p-3` con `ExpenseFields` o `IncomeFields`, y los botones «Guardar» y «Cancelar».
+    - Al guardar se valida igual que al crear y se usa `updateExpense` o `updateIncome`, revisando `fitsBodyLimit`.
+    - Si la fecha cambia a otro mes, se anuncia «Gasto movido a {mes}» en el `role="status"`.
+    - Al cancelar, el registro queda como estaba.
+    - _Requisitos: 5.2, 5.3, 5.4, 5.5, 5.6, 5.7_
+
+- [ ] 6. Cuenta de origen en la interfaz
+  - `src/pages/Gastos.tsx`:
+    - Selector «Cuenta» en `ExpenseFields`, con las opciones `Ninguna`, `Disponible hoy · {nombre}` y `Ahorro · {nombre}`.
+    - En la lista, «desde {cuenta}».
+    - Aviso «{cuenta} quedó en negativo» al guardar.
+    - La confirmación de «Borrar todos los gastos de {mes}» aclara que los saldos de las cuentas no cambian.
+  - `src/pages/Ahorros.tsx`:
+    - El monto de la cuenta usa `NumberField` con `allowNegative`, y el saldo negativo se ve en `fy-rose`.
+    - Al quitar una cuenta se usa `removeAccount`. Si tiene gastos, se confirma mostrando cuántos quedan sin cuenta.
+  - `src/pages/Perfil.tsx`: al restaurar un respaldo se aplica `sanitizeAccountRefs` antes de `update`.
+  - _Requisitos: 7.1, 7.2, 7.5, 7.6, 7.7, 7.8, 8.2_
+
+- [ ] 7. Login en el Worker
+  - [ ] 7.1 Migración `migrations/0003_auth.sql`
+    - Tablas `users`, `sessions` e índice `sessions_user`, y `login_attempts`, como en el diseño.
+    - Aplicarla con `npm run db:migrate:local`, sobre una copia de `.wrangler/state` hecha antes.
+    - _Requisitos: 8.3_
+  - [ ] 7.2 `worker/auth.ts`
+    - `hashPassword` y `verifyPassword` con PBKDF2-SHA256 (100,000 iteraciones y sal de 16 bytes), comparando en tiempo constante.
+    - Sesiones: token de 32 bytes, se guarda `sha256` en base64url, vencen a los 30 días. Cookie `fz_session` con `HttpOnly`, `SameSite=Strict` y `Secure` solo con https.
+    - Rutas:
+      - `GET /status`
+      - `POST /setup`: una sola sentencia `INSERT … WHERE NOT EXISTS`, id `"default"`, `SETUP_CODE` opcional, y crea o completa el presupuesto validado con `budgetSchema`.
+      - `POST /login`: con bloqueo de 5 fallos en 15 minutos y verificación de relleno si el correo no existe.
+      - `POST /logout`
+      - `POST /password`: cierra las demás sesiones.
+    - Middleware `requireSession`, que pone `c.var.userId`.
+    - Exportar las sentencias SQL como constantes para las pruebas.
+    - _Requisitos: 1.5, 1.6, 1.7, 1.8, 1.9, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 3.1, 3.2_
+  - [ ] 7.3 Conectar en `worker/index.ts`
+    - Montar `/api/auth` después de `app.use("/api/*")` y antes del 404 de `/api/*`.
+    - `requireSession` en `/api/budget` y `/api/exchange-rate`. `GET` y `PUT` usan `c.var.userId`.
+    - `/mcp` no cambia.
+    - Agregar `SETUP_CODE?` al tipo `Env` y documentarlo en `.dev.vars.example`.
+    - _Requisitos: 2.2, 2.10, 2.11_
+  - [ ] 7.4 Pruebas del Worker (`worker/auth.test.ts` y `worker/index.test.ts`)
+    - Extender `fakeDB` con las constantes SQL de `auth.ts`.
+    - Casos:
+      - status;
+      - setup una sola vez (el segundo responde 409);
+      - setup con código correcto e incorrecto;
+      - setup con un presupuesto previo, que se conserva;
+      - login bueno y malo con el mismo mensaje;
+      - el sexto intento responde 429;
+      - logout;
+      - `/api/budget` sin cookie responde 401;
+      - `POST /api/auth/login` sin `Origin` responde 403;
+      - cambio de contraseña: las demás sesiones dejan de funcionar;
+      - `/mcp` sigue funcionando con `MCP_TOKEN`.
+    - Propiedad 6 (hash y verificación).
+    - _Requisitos: 1.7, 1.9, 2.2, 2.4, 2.5, 2.6, 2.8, 2.10, 2.11, 3.1, 3.2, 8.4_
+
+- [ ] 8. Restablecer la contraseña desde la terminal
+  - `scripts/reset-password.mjs`:
+    - Lee `--local` o `--remote`.
+    - Pide la contraseña nueva dos veces sin mostrarla (mínimo 10 caracteres).
+    - Calcula el hash con `globalThis.crypto.subtle`.
+    - Ejecuta `npx wrangler d1 execute DB --<modo> --command "UPDATE users …; DELETE FROM sessions;"`.
+  - `package.json`: script `"auth:reset-password": "node scripts/reset-password.mjs"`.
+  - Prueba: un hash generado por el script pasa `verifyPassword` de `worker/auth.ts`.
+  - README: sección «Olvidé mi contraseña».
+  - _Requisitos: 3.3, 3.4_
+
+- [ ] 9. Login y asistente en el cliente
+  - [ ] 9.1 `src/auth.tsx`: `AuthGate` y `useAuth`
+    - Consulta `GET /api/auth/status`. Muestra `SetupWizard`, `LoginScreen` o `StoreProvider` con `Shell`.
+    - `useAuth()` expone `email`, `logout()` y `changePassword()`.
+    - `src/App.tsx`: envolver con `AuthGate`.
+    - _Requisitos: 1.1, 2.1, 2.8_
+  - [ ] 9.2 `src/components/SetupWizard.tsx`
+    - Tarjeta igual a la de `ProfileOnboarding`, con «Paso N de 3».
+    - Paso 1: `ProfileKindPicker`.
+    - Paso 2: `CurrencyPicker`, un radiogroup como `ProfileKindPicker`, en dos columnas, preseleccionado con `suggestCurrency(navigator.languages)`.
+    - Paso 3: correo, contraseña, confirmación y código si `setupCodeRequired`, con errores por campo y `aria-describedby`.
+    - Botón «Atrás» que conserva lo elegido. Se omiten los pasos que `legacy` ya tiene definidos.
+    - Al terminar: `setView({ currency })` y entrar a la app.
+    - _Requisitos: 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 1.9, 4.1, 4.5_
+  - [ ] 9.3 `src/components/LoginScreen.tsx`
+    - Misma tarjeta, con correo, contraseña y «Entrar», y un error genérico con `role="alert"`.
+    - Dos modos: pantalla completa y superpuesta sobre la app.
+    - _Requisitos: 2.1, 2.3, 2.4_
+  - [ ] 9.4 `src/store.tsx`: sesión vencida sin perder cambios
+    - Si la respuesta es 401, `status = "auth"`, se conserva `dirty` y `latest`, y aparece el login superpuesto.
+    - `retry()` envía los cambios pendientes o vuelve a cargar.
+    - `SaveBadge` muestra «Sesión vencida: vuelve a entrar».
+    - _Requisitos: 2.9_
+  - [ ] 9.5 Perfil: tarjeta «Cuenta y seguridad»
+    - Muestra el correo, el formulario para cambiar la contraseña y el botón «Cerrar sesión» con el ícono `LogOut`, en el estilo secundario de los botones de respaldo.
+    - _Requisitos: 2.8, 3.1, 3.2_
+
+- [ ] 10. Documentación y steering
+  - `.kiro/steering/product.md`: hay login de un solo dueño con asistente inicial, la moneda se elige al empezar y la sección Donaciones.
+  - `.kiro/steering/tech.md`: tablas `users`, `sessions` y `login_attempts`, `SETUP_CODE`, `requireSession`, y `account` en los gastos.
+  - `.kiro/steering/structure.md`: `worker/auth.ts`, `src/auth.tsx`, `SetupWizard`, `LoginScreen` y `scripts/`.
+  - `README.md` y `CHANGELOG.md`: login, primera configuración, `SETUP_CODE`, restablecer la contraseña y las mejoras del presupuesto.
+  - _Requisitos: 3.3, 8.3_
+
+- [ ] 11. Verificación final en el navegador (con una copia de `.wrangler/state`)
+  - Recorrer el asistente con USD y con CRC: símbolos, formato de números y moneda de vista.
+  - Iniciar y cerrar sesión, y el bloqueo con 5 intentos.
+  - Sesión vencida a mitad de una edición: borrar la fila en `sessions` y confirmar que los cambios se guardan al volver a entrar.
+  - Editar un gasto (incluido el cambio de mes y de cuenta) y un ingreso.
+  - Donaciones en Presupuesto, Gastos, el gráfico y la guía 50/30/20.
+  - Gasto con cuenta: el saldo baja, al editarlo y borrarlo vuelve, el saldo negativo se ve y el borrado del mes no lo toca.
+  - Restaurar un respaldo anterior a estos cambios.
+  - `npm run typecheck && npm test && npm run build`.
+  - Restaurar tu `.wrangler/state` original.
+  - _Requisitos: todos_
