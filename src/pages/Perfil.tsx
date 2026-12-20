@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Check, Copy, Download, Link2, Monitor, Moon, Sun, TriangleAlert, Upload } from "lucide-react";
+import { useRef, useState, type FormEvent } from "react";
+import { Check, Copy, Download, KeyRound, Link2, LogOut, Monitor, Moon, Sun, TriangleAlert, Upload } from "lucide-react";
 import { Card, CardHead, SelectField, TextField } from "../ui/primitives";
 import { ViewHead } from "@/components/ui/fy";
 import { ProfileKindPicker } from "@/components/ProfileOnboarding";
@@ -8,6 +8,7 @@ import { CURRENCY_META } from "../shared/format";
 import { CURRENCIES, budgetSchema, fitsBodyLimit, type BaseCurrency } from "../shared/schema";
 import { useBudget, useStore } from "../store";
 import { useThemePref, type ThemePref } from "@/theme";
+import { useAuth } from "@/auth";
 
 const THEMES: { id: ThemePref; label: string; icon: typeof Monitor }[] = [
   { id: "auto", label: "Automático", icon: Monitor },
@@ -194,6 +195,104 @@ function BackupCard() {
   );
 }
 
+const outlineBtn =
+  "fy-focus inline-flex min-h-11 items-center gap-2 rounded-full border-[1.5px] border-border px-5 text-sm font-medium transition-colors hover:bg-[var(--fy-soft)] disabled:cursor-not-allowed disabled:opacity-50";
+
+/** Correo de la cuenta, cambio de contraseña y cerrar sesión. */
+function AccountCard() {
+  const { email, logout, changePassword } = useAuth();
+  const { status } = useStore();
+  const [open, setOpen] = useState(false);
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  // No se cierra la sesión con cambios sin guardar: se perderían.
+  const pending = status === "saving" || status === "error";
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (busy) return;
+    if (!current) return setMsg({ ok: false, text: "Escribe tu contraseña actual." });
+    if (next.length < 10) return setMsg({ ok: false, text: "La contraseña nueva debe tener al menos 10 caracteres." });
+    if (next !== confirm) return setMsg({ ok: false, text: "Las contraseñas nuevas no coinciden." });
+    setBusy(true);
+    const err = await changePassword(current, next);
+    setBusy(false);
+    if (err) return setMsg({ ok: false, text: err });
+    setCurrent("");
+    setNext("");
+    setConfirm("");
+    setOpen(false);
+    setMsg({ ok: true, text: "Contraseña cambiada. Cerramos las sesiones en otros dispositivos." });
+  };
+
+  return (
+    <Card>
+      <CardHead title="Cuenta y seguridad" hint="La única cuenta de esta app." />
+      <p className="text-sm">
+        Entraste como <strong className="font-medium break-all">{email}</strong>
+      </p>
+      {open ? (
+        <form onSubmit={submit} noValidate className="mt-3 grid gap-3 rounded-[14px] bg-muted p-3 sm:grid-cols-3">
+          <label className="block text-xs font-medium text-muted-foreground">
+            Contraseña actual
+            <TextField className="mt-1" label="Contraseña actual" type="password" autoComplete="current-password" max={200} placeholder="Actual" value={current} onChange={setCurrent} />
+          </label>
+          <label className="block text-xs font-medium text-muted-foreground">
+            Contraseña nueva
+            <TextField className="mt-1" label="Contraseña nueva" type="password" autoComplete="new-password" max={200} placeholder="Mínimo 10 caracteres" value={next} onChange={setNext} />
+          </label>
+          <label className="block text-xs font-medium text-muted-foreground">
+            Repite la nueva
+            <TextField className="mt-1" label="Repite la contraseña nueva" type="password" autoComplete="new-password" max={200} placeholder="La misma" value={confirm} onChange={setConfirm} />
+          </label>
+          <div className="flex flex-wrap gap-2 sm:col-span-3">
+            <button type="submit" disabled={busy} className="fy-primary fy-focus inline-flex h-11 items-center justify-center rounded-full px-5 text-sm font-medium disabled:opacity-70">
+              Guardar contraseña
+            </button>
+            <button
+              type="button"
+              className={outlineBtn}
+              onClick={() => {
+                setOpen(false);
+                setMsg(null);
+              }}
+            >
+              Cancelar
+            </button>
+          </div>
+        </form>
+      ) : null}
+      <div className="mt-3 flex flex-wrap gap-2.5">
+        {!open && (
+          <button
+            type="button"
+            className={outlineBtn}
+            onClick={() => {
+              setOpen(true);
+              setMsg(null);
+            }}
+          >
+            <KeyRound className="h-4 w-4" aria-hidden />
+            Cambiar contraseña
+          </button>
+        )}
+        <button type="button" className={outlineBtn} disabled={pending} onClick={() => void logout()}>
+          <LogOut className="h-4 w-4" aria-hidden />
+          Cerrar sesión
+        </button>
+      </div>
+      {pending && <p className="mt-2 text-xs text-muted-foreground">Espera a que se guarden tus cambios para cerrar sesión.</p>}
+      <p role="status" className={`mt-3 flex items-center gap-1.5 text-sm ${msg?.ok ? "text-[var(--good)]" : "text-[var(--fy-rose)]"}`}>
+        {msg && !msg.ok && <TriangleAlert className="h-4 w-4 shrink-0" aria-hidden />}
+        {msg?.text}
+      </p>
+    </Card>
+  );
+}
+
 export function Perfil({ go }: { go: (p: string) => void }) {
   const b = useBudget();
   const { update, setView } = useStore();
@@ -250,6 +349,8 @@ export function Perfil({ go }: { go: (p: string) => void }) {
           </button>
         </Card>
       ) : null}
+
+      <AccountCard />
 
       <McpInfoCard />
 

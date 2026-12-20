@@ -159,13 +159,13 @@
   - README: sección «Olvidé mi contraseña».
   - _Requisitos: 3.3, 3.4_
 
-- [ ] 9. Login y asistente en el cliente
-  - [ ] 9.1 `src/auth.tsx`: `AuthGate` y `useAuth`
+- [x] 9. Login y asistente en el cliente
+  - [x] 9.1 `src/auth.tsx`: `AuthGate` y `useAuth`
     - Consulta `GET /api/auth/status`. Muestra `SetupWizard`, `LoginScreen` o `StoreProvider` con `Shell`.
     - `useAuth()` expone `email`, `logout()` y `changePassword()`.
     - `src/App.tsx`: envolver con `AuthGate`.
     - _Requisitos: 1.1, 2.1, 2.8_
-  - [ ] 9.2 `src/components/SetupWizard.tsx`
+  - [x] 9.2 `src/components/SetupWizard.tsx`
     - Tarjeta igual a la de `ProfileOnboarding`, con «Paso N de 3».
     - Paso 1: `ProfileKindPicker`.
     - Paso 2: `CurrencyPicker`, un radiogroup como `ProfileKindPicker`, en dos columnas, preseleccionado con `suggestCurrency(navigator.languages)`.
@@ -173,16 +173,16 @@
     - Botón «Atrás» que conserva lo elegido. Se omiten los pasos que `legacy` ya tiene definidos.
     - Al terminar: `setView({ currency })` y entrar a la app.
     - _Requisitos: 1.2, 1.3, 1.4, 1.5, 1.6, 1.8, 1.9, 4.1, 4.5_
-  - [ ] 9.3 `src/components/LoginScreen.tsx`
+  - [x] 9.3 `src/components/LoginScreen.tsx`
     - Misma tarjeta, con correo, contraseña y «Entrar», y un error genérico con `role="alert"`.
     - Dos modos: pantalla completa y superpuesta sobre la app.
     - _Requisitos: 2.1, 2.3, 2.4_
-  - [ ] 9.4 `src/store.tsx`: sesión vencida sin perder cambios
+  - [x] 9.4 `src/store.tsx`: sesión vencida sin perder cambios
     - Si la respuesta es 401, `status = "auth"`, se conserva `dirty` y `latest`, y aparece el login superpuesto.
     - `retry()` envía los cambios pendientes o vuelve a cargar.
     - `SaveBadge` muestra «Sesión vencida: vuelve a entrar».
     - _Requisitos: 2.9_
-  - [ ] 9.5 Perfil: tarjeta «Cuenta y seguridad»
+  - [x] 9.5 Perfil: tarjeta «Cuenta y seguridad»
     - Muestra el correo, el formulario para cambiar la contraseña y el botón «Cerrar sesión» con el ícono `LogOut`, en el estilo secundario de los botones de respaldo.
     - _Requisitos: 2.8, 3.1, 3.2_
 

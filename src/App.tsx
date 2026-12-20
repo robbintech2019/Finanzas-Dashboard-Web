@@ -8,6 +8,8 @@ import { StoreProvider, useStore, type SaveStatus } from "@/store";
 import { useThemePref, type ThemePref } from "@/theme";
 import { baseCurrency, needsOnboarding, secondaryCurrency, totals, toDisplay } from "@/shared/calc";
 import { ProfileOnboarding } from "@/components/ProfileOnboarding";
+import { LoginScreen } from "@/components/LoginScreen";
+import { AuthGate } from "@/auth";
 import { currencySymbol, money } from "@/shared/format";
 import { Resumen } from "@/pages/Resumen";
 import { Presupuesto } from "@/pages/Presupuesto";
@@ -27,6 +29,7 @@ function SaveBadge({ status }: { status: SaveStatus }) {
     saved: { icon: <CircleCheck size={14} aria-hidden />, text: "Guardado", cls: "text-[var(--good)]" },
     invalid: { icon: <TriangleAlert size={14} aria-hidden />, text: "Hay un dato inválido: no se guarda", cls: "text-[var(--fy-rose)]" },
     error: { icon: <TriangleAlert size={14} aria-hidden />, text: "Error al guardar, reintentando", cls: "text-[var(--fy-rose)]" },
+    auth: { icon: <TriangleAlert size={14} aria-hidden />, text: "Sesión vencida: vuelve a entrar", cls: "text-[var(--fy-rose)]" },
   };
   const m = map[status];
   return (
@@ -43,7 +46,7 @@ function SaveBadge({ status }: { status: SaveStatus }) {
 }
 
 function Shell() {
-  const { budget, status, errorMessage, reload, view, setView } = useStore();
+  const { budget, status, errorMessage, reload, retry, view, setView } = useStore();
   const [page, setPage] = useState<PageId>(readHash);
   const [themePref, setThemePref] = useThemePref();
 
@@ -83,6 +86,8 @@ function Shell() {
       </div>
     );
   }
+  // La sesión venció antes de cargar el presupuesto: no hay nada que conservar, se pide entrar de nuevo.
+  if (!budget && status === "auth") return <LoginScreen overlay onSuccess={retry} />;
   if (!budget) {
     return (
       <div className="grid min-h-dvh place-items-center text-muted-foreground" role="status">
@@ -191,14 +196,17 @@ function Shell() {
         </div>
       </div>
       <TabBar page={page} onGo={(p) => go(p)} />
+      {status === "auth" && <LoginScreen overlay onSuccess={retry} />}
     </MotionConfig>
   );
 }
 
 export default function App() {
   return (
-    <StoreProvider>
-      <Shell />
-    </StoreProvider>
+    <AuthGate>
+      <StoreProvider>
+        <Shell />
+      </StoreProvider>
+    </AuthGate>
   );
 }

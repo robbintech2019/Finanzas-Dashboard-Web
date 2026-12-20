@@ -32,6 +32,10 @@ export function TextField({
   placeholder,
   max = 80,
   className = "",
+  type = "text",
+  autoComplete,
+  describedBy,
+  invalid,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -39,14 +43,25 @@ export function TextField({
   placeholder?: string;
   max?: number;
   className?: string;
+  type?: "text" | "email" | "password";
+  autoComplete?: string;
+  /** id del mensaje de error o ayuda que describe el campo. */
+  describedBy?: string;
+  invalid?: boolean;
 }) {
   return (
     <input
       aria-label={label}
       className={`${inputBase} ${className}`}
+      type={type}
       value={value}
       maxLength={max}
       placeholder={placeholder ?? label}
+      autoComplete={autoComplete}
+      aria-describedby={describedBy}
+      aria-invalid={invalid || undefined}
+      spellCheck={type === "text" ? undefined : false}
+      autoCapitalize={type === "text" ? undefined : "none"}
       onChange={(e) => onChange(e.target.value)}
     />
   );
