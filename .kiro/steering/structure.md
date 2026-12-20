@@ -2,12 +2,14 @@
 
 ```
 src/                     React SPA (entry: index.html → src/main.tsx)
-  App.tsx                App shell, hash routing (#/resumen, #/gastos…), save badge, theme toggle
-  store.tsx              StoreProvider/useStore/useBudget: load, debounced save, conflicts, view (period/currency), FX rate
+  App.tsx                AuthGate > StoreProvider > Shell: hash routing (#/resumen, #/gastos…), save badge, theme toggle, expired-session overlay
+  auth.tsx               AuthGate (setup wizard / login / app from GET /api/auth/status) and useAuth (email, logout, changePassword)
+  authApi.ts             authPost() and the AuthStatus type
+  store.tsx              StoreProvider/useStore/useBudget: load, debounced save, conflicts, 401 → status "auth" + retry(), view (period/currency), FX rate
   theme.ts               Theme preference hook (localStorage "pf-theme"; accent in "pf-accent")
   styles.css             Tailwind 4 import + design tokens (CSS vars --fy-*, --background…), dark via [data-theme=dark]
   pages/                 One component per tab: Resumen, Presupuesto, Gastos, Deudas, Ahorros, Perfil
-  components/            Feature components (Shell nav/NAV list, DebtPayments, SavingsGoals, VariableIncomes, onboarding, guide)
+  components/            Feature components (Shell nav/NAV list, DebtPayments, SavingsGoals, VariableIncomes, SetupWizard + CurrencyPicker, LoginScreen, onboarding, guide)
   components/ui/         fy.tsx (motion variants/easings, ViewHead, MCard, Seg, Chip…), decorative background
   ui/                    primitives.tsx (Card, CardHead, TextField, NumberField, AmountField, SelectField, Stat, Add/DeleteButton, Empty), Logo
   shared/                Pure isomorphic logic, imported by BOTH the SPA and the Worker
@@ -17,12 +19,16 @@ src/                     React SPA (entry: index.html → src/main.tsx)
     format.ts            Currency metadata, money/number formatting and parsing
     *.test.ts            Vitest unit tests next to the code
 worker/                  Cloudflare Worker (wrangler main: worker/index.ts)
-  index.ts               Hono app: security headers, /mcp auth + limits, /api/exchange-rate, GET/PUT /api/budget, SPA assets fallback
+  index.ts               Hono app: security headers, /mcp auth + limits, /api/* guards, /api/auth routes, requireSession on /api/budget and /api/exchange-rate, SPA assets fallback
+  auth.ts                Owner login: PBKDF2 hashPassword/verifyPassword, sessions, attempt lockout, authRoutes (status/setup/login/logout/password), requireSession, SQL constants
+  crypto.ts              WebCrypto helpers shared by index.ts and auth.ts (constantTimeEqual, base64, sha256)
   mcp.ts                 MCP server factory, loadBudget/mutateBudget (validated, versioned writes), summary/read/quick-entry tools
   mcp-tools.ts           registerCrudTools: CRUD tools per entity, resolveByIdOrName
   exchange.ts            BCCR rate via api.hacienda.go.cr with in-isolate cache
-  *.test.ts              Tests using a fake in-memory D1 and app.request()/fetch
-migrations/              D1 SQL migrations (numbered, append-only)
+  test-d1.ts             Test-only D1 over node:sqlite with the real migrations (used by index/auth tests)
+  *.test.ts              Tests with app.request()/fetch (mcp.test.ts keeps its own fake D1)
+migrations/              D1 SQL migrations (numbered, append-only; 0003_auth adds users, sessions, login_attempts)
+scripts/                 reset-password.mjs (npm run auth:reset-password -- --local|--remote)
 public/                  Static assets, _headers (CSP), theme.js (pre-paint theme), PWA manifest/icons
 docs/screenshots/        README images
 ```

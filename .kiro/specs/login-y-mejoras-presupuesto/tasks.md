@@ -186,7 +186,7 @@
     - Muestra el correo, el formulario para cambiar la contraseña y el botón «Cerrar sesión» con el ícono `LogOut`, en el estilo secundario de los botones de respaldo.
     - _Requisitos: 2.8, 3.1, 3.2_
 
-- [ ] 10. Documentación y steering
+- [x] 10. Documentación y steering
   - `.kiro/steering/product.md`: hay login de un solo dueño con asistente inicial, la moneda se elige al empezar y la sección Donaciones.
   - `.kiro/steering/tech.md`: tablas `users`, `sessions` y `login_attempts`, `SETUP_CODE`, `requireSession`, y `account` en los gastos.
   - `.kiro/steering/structure.md`: `worker/auth.ts`, `src/auth.tsx`, `SetupWizard`, `LoginScreen` y `scripts/`.
