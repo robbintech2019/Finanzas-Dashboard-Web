@@ -6,7 +6,7 @@
 - **Validation**: Zod 4. One shared schema (`src/shared/schema.ts`) validates on the client, the API, and MCP.
 - **MCP**: `@modelcontextprotocol/sdk`, `WebStandardStreamableHTTPServerTransport`, stateless.
 - **Tests**: Vitest 5 (separate `vitest.config.ts` so the Cloudflare plugin is not loaded in tests).
-- Node.js 20+. Package manager is **npm** (`package-lock.json`).
+- Node.js 20+ for the app; 22.13+ for `npm test` (worker tests use `node:sqlite` via `worker/test-d1.ts`). Package manager is **npm** (`package-lock.json`).
 - No ESLint or Prettier config. Match the existing style: double quotes, semicolons, 2-space indent, long lines are fine (~160 to 200 chars).
 
 ## Commands

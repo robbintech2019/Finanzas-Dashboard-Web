@@ -117,13 +117,24 @@ describe("asistente inicial (setup)", () => {
     delete prev.baseCurrency;
     prev.income.fixed = 900_000;
     fake.sqlite.prepare("INSERT INTO budget (user_id, data, version, updated_at) VALUES ('default', ?, 7, 'antes')").run(JSON.stringify(prev));
-    expect(await status()).toMatchObject({ legacy: { kind: null, currency: null } });
+    // Sin baseCurrency y con datos = presupuesto anterior en colones: no se vuelve a preguntar la moneda.
+    expect(await status()).toMatchObject({ legacy: { kind: null, currency: "CRC" } });
 
-    expect((await setup({ kind: "mixed", baseCurrency: "CRC" })).status).toBe(200);
+    expect((await setup({ kind: "mixed", baseCurrency: "USD" })).status).toBe(200);
     const row = budgetRow()!;
     const b = JSON.parse(row.data);
     expect(row.version).toBe(8);
-    expect(b).toMatchObject({ baseCurrency: "CRC", exchangeRate: 445, profile: { kind: "mixed" }, income: { fixed: 900_000 } });
+    expect(b.baseCurrency).toBeUndefined();
+    expect(b).toMatchObject({ exchangeRate: 445, profile: { kind: "mixed" }, income: { fixed: 900_000 } });
+  });
+
+  it("un presupuesto anterior vacío y sin moneda sí toma la moneda elegida", async () => {
+    const prev = emptyBudget("CRC") as Record<string, unknown> & ReturnType<typeof emptyBudget>;
+    delete prev.baseCurrency;
+    fake.sqlite.prepare("INSERT INTO budget (user_id, data, version, updated_at) VALUES ('default', ?, 2, 'antes')").run(JSON.stringify(prev));
+    expect(await status()).toMatchObject({ legacy: { kind: null, currency: null } });
+    expect((await setup({ baseCurrency: "USD" })).status).toBe(200);
+    expect(JSON.parse(budgetRow()!.data)).toMatchObject({ baseCurrency: "USD", exchangeRate: 1, profile: { kind: "independent" } });
   });
 
   it("un presupuesto previo inválido no impide crear la cuenta y no se toca", async () => {

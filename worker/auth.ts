@@ -8,8 +8,9 @@
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
+import { needsOnboarding } from "../src/shared/calc";
 import { emptyBudget } from "../src/shared/defaults";
-import { CURRENCIES, budgetSchema, fitsBodyLimit } from "../src/shared/schema";
+import { CURRENCIES, budgetSchema, fitsBodyLimit, type Budget } from "../src/shared/schema";
 import { constantTimeEqual, fromBase64, randomBytes, sha256Base64Url, toBase64, toBase64Url } from "./crypto";
 
 export const OWNER_ID = "default";
@@ -163,6 +164,12 @@ async function readJson(c: Context): Promise<unknown> {
 }
 
 /**
+ * Moneda que ya tiene un presupuesto guardado. Sin `baseCurrency` y con datos, es un presupuesto anterior en colones:
+ * se respeta CRC (si no, el asistente dejaría montos en colones marcados como otra moneda). null = aún vacío, se puede elegir.
+ */
+export const storedCurrency = (b: Budget) => b.baseCurrency ?? (needsOnboarding(b) ? null : "CRC");
+
+/**
  * Completa el presupuesto del dueño con lo elegido en el asistente, sin tocar lo que ya existe.
  * Devuelve la sentencia a ejecutar, o null si no hay nada que cambiar (o el presupuesto previo no es válido: se deja intacto).
  */
@@ -182,11 +189,12 @@ async function budgetCompletion(db: D1Database, kind: "salaried" | "independent"
   }
   if (!parsed.success) return null;
   const b = parsed.data;
-  if (b.profile.kind && b.baseCurrency) return null;
+  const hasCurrency = storedCurrency(b) !== null;
+  if (b.profile.kind && hasCurrency) return null;
   const next = {
     ...b,
     profile: { ...b.profile, kind: b.profile.kind ?? kind },
-    ...(b.baseCurrency ? {} : { baseCurrency: cur, exchangeRate: cur === "CRC" ? b.exchangeRate : 1 }),
+    ...(hasCurrency ? {} : { baseCurrency: cur, exchangeRate: cur === "CRC" ? b.exchangeRate : 1 }),
   };
   if (!fitsBodyLimit(next)) return null;
   return db.prepare(SQL.updateBudget).bind(JSON.stringify(next), now, OWNER_ID, row.version);
@@ -205,7 +213,7 @@ authRoutes.get("/status", async (c) => {
     if (row) {
       try {
         const p = budgetSchema.safeParse(JSON.parse(row.data));
-        if (p.success) legacy = { kind: p.data.profile.kind ?? null, currency: p.data.baseCurrency ?? null };
+        if (p.success) legacy = { kind: p.data.profile.kind ?? null, currency: storedCurrency(p.data) };
       } catch {
         /* presupuesto ilegible: el asistente pregunta todo */
       }

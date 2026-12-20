@@ -35,7 +35,7 @@ Incluye un servidor MCP (`/mcp`) con 31 herramientas para consultar tu estado fi
 
 ## Correr en local
 
-Requisitos: Node.js 20 o superior.
+Requisitos: Node.js 20 o superior para la app; 22.13 o superior para `npm test` (las pruebas del Worker usan `node:sqlite` con las migraciones reales).
 
 ```bash
 npm install
