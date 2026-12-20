@@ -12,6 +12,7 @@
     "test": "vitest run",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "auth:reset-password": "node scripts/reset-password.mjs",
     "deploy": "vite build && wrangler deploy"
   },
   "dependencies": {

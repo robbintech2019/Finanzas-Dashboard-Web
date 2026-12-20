@@ -44,7 +44,9 @@ npm run db:migrate:local
 npm run dev
 ```
 
-Abre `http://localhost:5173`. La app arranca limpia, sin datos precargados.
+Abre `http://localhost:5173`. La primera vez, un asistente te pide tres cosas: cómo recibes tus ingresos, tu moneda principal y el correo y la contraseña de tu cuenta. Con eso se crea la única cuenta de la app y queda cerrada: después se entra con login.
+
+Si ya usabas la app antes de que existiera el login, tus datos se conservan y quedan asociados a la cuenta que crees.
 
 ## Pruebas y compilación
 
@@ -65,17 +67,32 @@ npm run build
    ```bash
    npm run db:migrate:remote
    ```
-4. Si quieres usar el servidor MCP en producción, guarda un token largo y aleatorio como secreto del Worker:
+4. Define un código de configuración, para que solo tú puedas crear la cuenta en la URL pública (el asistente inicial lo pedirá):
+   ```bash
+   npx wrangler secret put SETUP_CODE
+   ```
+5. Si quieres usar el servidor MCP en producción, guarda un token largo y aleatorio como secreto del Worker:
    ```bash
    openssl rand -base64 32
    npx wrangler secret put MCP_TOKEN
    ```
-5. Despliega:
+6. Despliega:
    ```bash
    npm run deploy
    ```
 
-> Nota: esta edición open source corre en modo usuario único (sin login integrado). Si la despliegas en una URL pública de Cloudflare, protégela delante con Cloudflare Access o el mecanismo de acceso que prefieras.
+> Nota: la app tiene login para **una sola cuenta** (la que se crea en el asistente inicial). Contraseña con PBKDF2, sesión de 30 días en cookie `HttpOnly` y bloqueo de 15 minutos tras 5 intentos fallidos. Si quieres una capa más, puedes poner Cloudflare Access delante.
+
+## Olvidé mi contraseña
+
+No hay correo de recuperación. Desde la carpeta del proyecto, en una terminal:
+
+```bash
+npm run auth:reset-password -- --local    # la app que corres con npm run dev
+npm run auth:reset-password -- --remote   # la app publicada en Cloudflare
+```
+
+Te pide la contraseña nueva dos veces (sin mostrarla), cierra todas las sesiones abiertas y quita el bloqueo por intentos fallidos. Tus datos no cambian. También puedes cambiar la contraseña desde **Perfil → Cuenta y seguridad** si recuerdas la actual.
 
 ## Conectar el servidor MCP
 

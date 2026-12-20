@@ -148,7 +148,7 @@
     - Propiedad 6 (hash y verificación).
     - _Requisitos: 1.7, 1.9, 2.2, 2.4, 2.5, 2.6, 2.8, 2.10, 2.11, 3.1, 3.2, 8.4_
 
-- [ ] 8. Restablecer la contraseña desde la terminal
+- [x] 8. Restablecer la contraseña desde la terminal
   - `scripts/reset-password.mjs`:
     - Lee `--local` o `--remote`.
     - Pide la contraseña nueva dos veces sin mostrarla (mínimo 10 caracteres).
