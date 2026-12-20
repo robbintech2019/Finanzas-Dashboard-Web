@@ -14,7 +14,7 @@
 ## Key product rules
 - **Single owner with login**: the first run shows a setup wizard (income kind → base currency → email + password, plus `SETUP_CODE` if configured) that creates the **only** account, with id `"default"` (the same `user_id` the budget and MCP already use). After that the app requires login; nobody can create a second account. Forgotten password: `npm run auth:reset-password -- --local|--remote`. Multi-account is a future phase (see the spec backlog).
 - **Multi-currency**: base currency is one of `CRC, USD, EUR, MXN, COP, CLP, PEN, ARS`. The secondary currency is USD, or EUR when the base is USD. With base `CRC`, the official BCCR rate is fetched automatically (via the Hacienda API). Other currencies use a manually entered rate.
-- The base currency is chosen in the setup wizard (preselected from the browser region). `emptyBudget(base = "CRC")`; budgets without `baseCurrency` are legacy and mean `CRC`. USD is shown as `US$`.
+- The base currency is chosen in the setup wizard (preselected from the browser region). `emptyBudget(base = "CRC")`; budgets without `baseCurrency` are legacy and mean `CRC`. USD is shown as `$` (not `US$`; the owner asked for the plain sign).
 - **50/30/20 guide**: «Gustos» = luxuries + giving (`budgetRule` in calc.ts). A configurable rule (70/20/10, 10/10/80, custom) is in the backlog.
 - **Account balances** may go negative when expenses exceed them (a warning, not an error). Deleting one expense refunds its account; «borrar todos los gastos del mes» does not.
 - **Language**: everything user-facing is in **Spanish** (UI copy, error messages, MCP tool descriptions). Code comments and test names are also in Spanish. Keep that convention.

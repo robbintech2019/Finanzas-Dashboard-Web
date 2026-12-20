@@ -94,12 +94,12 @@ describe("emptyBudget según la moneda", () => {
 });
 
 describe("money", () => {
-  it("muestra el dólar como US$ y respeta el formato de la moneda principal", () => {
+  it("muestra el dólar como $ (sin «US») y respeta el formato de la moneda principal", () => {
     setNumberLocale("USD");
-    expect(money(1234.5, "USD")).toBe("US$1,234.50");
-    expect(money(-9499.41, "USD")).toBe("-US$9,499.41");
+    expect(money(1234.5, "USD")).toBe("$1,234.50");
+    expect(money(-9499.41, "USD")).toBe("-$9,499.41");
     setNumberLocale("CRC");
     expect(money(1500, "CRC")).toMatch(/^₡\s?1\s?500$/);
-    expect(money(12.5, "USD")).toMatch(/US\$\s?12,50/);
+    expect(money(12.5, "USD")).toMatch(/^\$\s?12,50$/);
   });
 });

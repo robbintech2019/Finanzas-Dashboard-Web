@@ -10,10 +10,10 @@
 
 ---
 
-- [x] 1. Moneda: `US$`, presupuesto nuevo sin moneda fija y vista en la moneda principal
+- [x] 1. Moneda: `$`, presupuesto nuevo sin moneda fija y vista en la moneda principal
   - [x] 1.1 Ajustes de formato y del presupuesto vacío
     - `src/shared/format.ts`:
-      - `CURRENCY_META.USD.symbol = "US$"`.
+      - `CURRENCY_META.USD.symbol = "$"`.
       - Función nueva `suggestCurrency(langs: readonly string[]): BaseCurrency`. Toma la región de la etiqueta de idioma: PR o US → USD; CR → CRC; MX → MXN; CO → COP; CL → CLP; PE → PEN; AR → ARS; ES y zona euro → EUR; cualquier otra → USD.
       - Soporte de signo en `formatTyped` y `parseTyped`, con un parámetro `allowNegative` (por defecto `false`).
     - `src/shared/defaults.ts`:
@@ -28,7 +28,7 @@
     - `src/ui/primitives.tsx`, `NumberField`:
       - Cambiar `pl-8` por un relleno izquierdo calculado según el largo del símbolo (`calc(${prefix.length}ch + 1.25rem)`).
       - Prop nueva `allowNegative`, que se pasa a `formatTyped` y `parseTyped`.
-    - Revisar a la vista que `US$`, `MX$` y `COP` no se monten encima del número.
+    - Revisar a la vista que `$`, `MX$` y `COP` no se monten encima del número.
     - _Requisitos: 4.3, 7.5_
   - [x] 1.3 La vista arranca en la moneda principal
     - `src/store.tsx`:
@@ -36,7 +36,7 @@
       - Al cargar el presupuesto, si la moneda de vista es `null` o no es la principal ni la secundaria, se usa la principal.
       - El tipo de cambio de Hacienda solo se consulta cuando la moneda principal es CRC.
     - `src/pages/Perfil.tsx`: al cambiar la moneda principal, conservar `setView({ currency: next })`.
-    - Revisar en el navegador que un usuario nuevo de CRC vea `₡` y no `US$`.
+    - Revisar en el navegador que un usuario nuevo de CRC vea `₡` y no `$`.
     - _Requisitos: 4.4, 4.5, 4.6_
 
 - [x] 2. Lógica compartida: Donaciones, cuentas en gastos y edición

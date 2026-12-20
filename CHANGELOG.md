@@ -6,7 +6,7 @@
 - `SETUP_CODE` opcional para que solo quien lo tenga pueda crear la cuenta en una URL pública.
 - `npm run auth:reset-password -- --local|--remote` para restablecer la contraseña; cambio de contraseña y cierre de sesión en Perfil.
 - Si la sesión vence con la app abierta, aparece el login encima y los cambios pendientes se guardan al volver a entrar.
-- La moneda principal se elige al empezar (ya no hay una fija). El dólar se muestra como `US$`, los números siguen el formato de la moneda (`1,234.56` en USD) y la vista arranca en la moneda principal.
+- La moneda principal se elige al empezar (ya no hay una fija). El dólar se muestra como `$`, los números siguen el formato de la moneda (`1,234.56` en USD) y la vista arranca en la moneda principal.
 - Nueva sección **Donaciones y Regalos** en Presupuesto, Gastos y Resumen; cuenta dentro de «Gustos» en la guía 50/30/20.
 - Editar gastos e ingresos variables con el lápiz.
 - Elegir de qué cuenta sale un gasto: se descuenta del saldo, se devuelve al borrarlo y avisa si la cuenta queda en negativo.

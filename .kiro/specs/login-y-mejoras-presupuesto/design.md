@@ -141,7 +141,7 @@ Detalle de cada ruta:
 - **Base visual.** Reutiliza la tarjeta de `ProfileOnboarding`: `max-w-md rounded-[24px] bg-card p-5 shadow-[var(--fy-shadow)]` con `Logo`, `h1` y un subtítulo `text-muted-foreground`. Agrega el indicador «Paso N de 3» en `text-xs text-[var(--fy-faint)]`.
 - **Paso 1.** Usa `ProfileKindPicker`, el mismo componente de Perfil.
 - **Paso 2.** Un `CurrencyPicker` nuevo, que es un `radiogroup` con el mismo estilo y teclado que `ProfileKindPicker`:
-  - Muestra 8 opciones en una cuadrícula de 2 columnas, cada una con `símbolo + nombre` (por ejemplo «US$ · Dólares estadounidenses»).
+  - Muestra 8 opciones en una cuadrícula de 2 columnas, cada una con `símbolo + nombre` (por ejemplo «$ · Dólares estadounidenses»).
   - La opción preseleccionada sale de `suggestCurrency(navigator.languages)`.
 - **Paso 3.** Usa `TextField` para correo, contraseña y confirmación, y el código si `setupCodeRequired`. Los errores se muestran debajo de cada campo con `text-[var(--fy-rose)]` y `aria-describedby`.
 - **Botones.** «Continuar» es el botón principal actual (`fy-primary … h-12 rounded-full`). «Atrás» usa el estilo `secondaryBtn` de Gastos.
@@ -189,7 +189,7 @@ Detalle de cada ruta:
 
 ### Moneda (`src/shared/format.ts`, `defaults.ts` y `ui/primitives.tsx`)
 
-- `CURRENCY_META.USD.symbol = "US$"` (4.2).
+- `CURRENCY_META.USD.symbol = "$"` (4.2).
 - `emptyBudget(base: BaseCurrency = "CRC")` arma el presupuesto con esa moneda y con `exchangeRate = base === "CRC" ? 445 : 1`. Ya no queda fijo en dólares (4.1). El valor por defecto CRC mantiene las pruebas y los presupuestos antiguos.
 - `NumberField`:
   - El espacio a la izquierda depende del largo del símbolo, con `style={{ paddingLeft: \`calc(${prefix.length}ch + 1.25rem)\` }}`, en lugar del `pl-8` fijo (4.3).
@@ -340,7 +340,7 @@ CREATE TABLE login_attempts (
   - Un gasto con cuenta: el saldo baja; al editarlo y borrarlo, vuelve.
   - Cuenta en negativo.
   - Restaurar un respaldo viejo.
-  - `US$` en los campos sin montarse sobre el número.
+  - `$` en los campos sin montarse sobre el número.
 - **Antes de dar por terminada cada tarea:** `npm run typecheck && npm test && npm run build`.
 
 ## Riesgos y notas

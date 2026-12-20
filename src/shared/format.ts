@@ -7,7 +7,7 @@ import type { BaseCurrency } from "./schema";
  */
 export const CURRENCY_META: Record<BaseCurrency, { symbol: string; label: string; decimals: number; locale: string }> = {
   CRC: { symbol: "₡", label: "Colones costarricenses (CRC)", decimals: 0, locale: "es-CR" },
-  USD: { symbol: "US$", label: "Dólares estadounidenses (USD)", decimals: 2, locale: "es-PR" },
+  USD: { symbol: "$", label: "Dólares estadounidenses (USD)", decimals: 2, locale: "es-PR" },
   EUR: { symbol: "€", label: "Euros (EUR)", decimals: 2, locale: "es-ES" },
   MXN: { symbol: "MX$", label: "Pesos mexicanos (MXN)", decimals: 0, locale: "es-MX" },
   COP: { symbol: "COP", label: "Pesos colombianos (COP)", decimals: 0, locale: "es-CO" },
@@ -50,7 +50,7 @@ function getFormatter(c: Currency): Intl.NumberFormat {
   return f;
 }
 
-/** Monto con el símbolo propio de la app (p. ej. «US$1,234.50» en lugar del «$» que pone Intl en es-PR). */
+/** Monto con el símbolo propio de la app (p. ej. «$1,234.50» o «₡1 500» en lugar de «USD» o «CRC» según el formato activo). */
 export const money = (v: number, c: Currency) =>
   getFormatter(c)
     .formatToParts(v)

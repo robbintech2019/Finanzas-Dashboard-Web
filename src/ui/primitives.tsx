@@ -147,7 +147,7 @@ export function NumberField({
         inputMode="decimal"
         placeholder="0"
         className={`${inputBase} num text-right ${suffix ? "pr-8" : ""}`}
-        // El espacio a la izquierda crece con el símbolo (₡, US$, MX$, COP…) para que no tape el número.
+        // El espacio a la izquierda crece con el símbolo (₡, $, MX$, COP…) para que no tape el número.
         style={prefix ? { paddingLeft: `calc(${prefix.length}ch + 1.25rem)` } : undefined}
         value={text}
         onFocus={() => setRaw(fromNumber(value, sep, allowNegative))}

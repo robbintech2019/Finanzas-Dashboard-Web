@@ -7,7 +7,7 @@ Finanzas es una app de presupuesto personal para un solo usuario. Hoy no tiene l
 Este spec cubre cuatro cosas:
 
 1. **Configuración inicial con login.** La primera vez que se abre la app, un asistente pide tipo de ingreso, moneda y luego correo y contraseña. Con eso se crea la única cuenta (la del dueño) y la app queda cerrada para esa persona.
-2. **Ajustes de moneda.** El presupuesto nuevo deja de quedar fijo en dólares, el dólar se muestra como `US$` y la vista arranca en la moneda principal.
+2. **Ajustes de moneda.** El presupuesto nuevo deja de quedar fijo en dólares, el dólar se muestra como `$` y la vista arranca en la moneda principal.
 3. **Mejoras al presupuesto:**
    - Editar gastos e ingresos variables.
    - Una sección nueva, «Donaciones y Regalos».
@@ -114,13 +114,13 @@ Este spec cubre cuatro cosas:
 
 ### Requisito 4: Ajustes de moneda
 
-**Historia de usuario:** Como dueño, quiero que la moneda la decida yo al empezar y que el dólar se vea como `US$`, para que la app sirva tanto en Puerto Rico como en Costa Rica u otro país.
+**Historia de usuario:** Como dueño, quiero que la moneda la decida yo al empezar y que el dólar se vea como `$`, para que la app sirva tanto en Puerto Rico como en Costa Rica u otro país.
 
 #### Criterios de aceptación
 
 1. EL SISTEMA DEBERÁ tomar la moneda principal de un presupuesto nuevo de lo elegido en el asistente (1.2b), no de un valor fijo.
-2. EL SISTEMA DEBERÁ mostrar el dólar como `US$`, tanto en los montos como en el símbolo que aparece dentro de los campos.
-3. EL SISTEMA DEBERÁ mostrar el símbolo de moneda dentro de los campos numéricos sin que se monte encima del número escrito, para cualquier moneda disponible (por ejemplo `US$`, `MX$` o `COP`).
+2. EL SISTEMA DEBERÁ mostrar el dólar como `$`, tanto en los montos como en el símbolo que aparece dentro de los campos.
+3. EL SISTEMA DEBERÁ mostrar el símbolo de moneda dentro de los campos numéricos sin que se monte encima del número escrito, para cualquier moneda disponible (por ejemplo `$`, `MX$` o `COP`).
 4. CUANDO se carga un presupuesto y la moneda de vista guardada en el navegador no es la principal ni la secundaria, EL SISTEMA DEBERÁ mostrar los montos en la moneda principal.
 5. CUANDO se completa el asistente, o se cambia la moneda principal en Perfil, EL SISTEMA DEBERÁ dejar la vista en la moneda principal. Por ejemplo, un usuario nuevo de colones no debe arrancar viendo dólares.
 6. MIENTRAS la moneda principal sea CRC, EL SISTEMA DEBERÁ seguir comportándose como antes de la adaptación:
