@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyBudget } from "./defaults";
-import { applyPayment, cardMetrics, debtBalance, debtProgress, debtsWithoutPayment, hasAssets, monthSpending, totalPayments, emergencyCoverage, fromDisplay, monthsToPayoff, netWorth, nextPayday, payoffTolerance, previewPayment, removePayment, toDisplay, totals } from "./calc";
+import { applyPayment, cardMetrics, debtBalance, debtProgress, debtsWithoutPayment, hasAssets, monthSpending, totalPayments, emergencyCoverage, fromDisplay, monthsToPayoff, netWorth, nextPayday, payoffTolerance, previewPayment, resolveViewCurrency, removePayment, toDisplay, totals } from "./calc";
 import type { Debt } from "./schema";
 
 describe("totals", () => {
@@ -347,5 +347,20 @@ describe("tolerancia de pago total según moneda", () => {
     const pv = previewPayment(debt, 999.5, "2026-12-01", 1, payoffTolerance("USD"));
     expect(pv.amount).toBe(999.5);
     expect(pv.balance).toBe(0.5);
+  });
+});
+
+describe("resolveViewCurrency", () => {
+  it("sin vista guardada usa la moneda principal (CRC no arranca en dólares)", () => {
+    expect(resolveViewCurrency(null, "CRC")).toBe("CRC");
+    expect(resolveViewCurrency(null, "USD")).toBe("USD");
+  });
+  it("respeta la vista guardada si es la principal o la secundaria", () => {
+    expect(resolveViewCurrency("USD", "CRC")).toBe("USD");
+    expect(resolveViewCurrency("EUR", "USD")).toBe("EUR");
+  });
+  it("si la vista guardada ya no aplica, vuelve a la principal", () => {
+    expect(resolveViewCurrency("CRC", "USD")).toBe("USD");
+    expect(resolveViewCurrency("MXN", "CRC")).toBe("CRC");
   });
 });

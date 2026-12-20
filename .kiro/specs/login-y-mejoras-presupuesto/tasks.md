@@ -6,15 +6,12 @@
 - Cada tarea termina con `npm run typecheck && npm test && npm run build` en verde y un commit propio. El mensaje del commit va en español, con la línea `Co-Authored-By`.
 - La lógica va en `src/shared/` y es pura. Los cambios al presupuesto son funciones `(b) => Budget`. En la interfaz se aplican con `update(...)` y en MCP con `mutateBudget(...)`.
 - Los textos visibles, los comentarios y los nombres de las pruebas van en español.
-- Nunca se usan tus datos reales. Para probar en el navegador:
-  1. Copiar `.wrangler/state` a `.wrangler/state.respaldo-<fecha>`.
-  2. Probar.
-  3. Restaurar la copia al terminar.
+- Nunca se usan tus datos reales. El desarrollo se hace en un worktree aparte (`../finanzas-dev`, rama `feature/login-y-mejoras`) con su propia base local y un servidor de prueba en el puerto 5174. Tu app en `finanzas` (puerto 5173) no recibe estos cambios hasta que decidas integrarlos. Antes de integrar se hace un respaldo de `.wrangler/state`.
 
 ---
 
-- [ ] 1. Moneda: `US$`, presupuesto nuevo sin moneda fija y vista en la moneda principal
-  - [ ] 1.1 Ajustes de formato y del presupuesto vacío
+- [x] 1. Moneda: `US$`, presupuesto nuevo sin moneda fija y vista en la moneda principal
+  - [x] 1.1 Ajustes de formato y del presupuesto vacío
     - `src/shared/format.ts`:
       - `CURRENCY_META.USD.symbol = "US$"`.
       - Función nueva `suggestCurrency(langs: readonly string[]): BaseCurrency`. Toma la región de la etiqueta de idioma: PR o US → USD; CR → CRC; MX → MXN; CO → COP; CL → CLP; PE → PEN; AR → ARS; ES y zona euro → EUR; cualquier otra → USD.
@@ -27,13 +24,13 @@
       - Ida y vuelta con signo (propiedad 7, con generador aleatorio y semilla fija).
       - `emptyBudget("USD")`.
     - _Requisitos: 4.1, 4.2, 7.5_
-  - [ ] 1.2 Campo numérico con símbolos largos y saldos negativos
+  - [x] 1.2 Campo numérico con símbolos largos y saldos negativos
     - `src/ui/primitives.tsx`, `NumberField`:
       - Cambiar `pl-8` por un relleno izquierdo calculado según el largo del símbolo (`calc(${prefix.length}ch + 1.25rem)`).
       - Prop nueva `allowNegative`, que se pasa a `formatTyped` y `parseTyped`.
     - Revisar a la vista que `US$`, `MX$` y `COP` no se monten encima del número.
     - _Requisitos: 4.3, 7.5_
-  - [ ] 1.3 La vista arranca en la moneda principal
+  - [x] 1.3 La vista arranca en la moneda principal
     - `src/store.tsx`:
       - `loadView()` devuelve `currency: null` si no hay nada guardado.
       - Al cargar el presupuesto, si la moneda de vista es `null` o no es la principal ni la secundaria, se usa la principal.

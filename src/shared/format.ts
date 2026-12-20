@@ -7,7 +7,7 @@ import type { BaseCurrency } from "./schema";
  */
 export const CURRENCY_META: Record<BaseCurrency, { symbol: string; label: string; decimals: number; locale: string }> = {
   CRC: { symbol: "₡", label: "Colones costarricenses (CRC)", decimals: 0, locale: "es-CR" },
-  USD: { symbol: "$", label: "Dólares estadounidenses (USD)", decimals: 2, locale: "es-PR" },
+  USD: { symbol: "US$", label: "Dólares estadounidenses (USD)", decimals: 2, locale: "es-PR" },
   EUR: { symbol: "€", label: "Euros (EUR)", decimals: 2, locale: "es-ES" },
   MXN: { symbol: "MX$", label: "Pesos mexicanos (MXN)", decimals: 0, locale: "es-MX" },
   COP: { symbol: "COP", label: "Pesos colombianos (COP)", decimals: 0, locale: "es-CO" },
@@ -50,7 +50,12 @@ function getFormatter(c: Currency): Intl.NumberFormat {
   return f;
 }
 
-export const money = (v: number, c: Currency) => getFormatter(c).format(v);
+/** Monto con el símbolo propio de la app (p. ej. «US$1,234.50» en lugar del «$» que pone Intl en es-PR). */
+export const money = (v: number, c: Currency) =>
+  getFormatter(c)
+    .formatToParts(v)
+    .map((p) => (p.type === "currency" ? currencySymbol(c) : p.value))
+    .join("");
 export const currencySymbol = (c: Currency) => CURRENCY_META[c]?.symbol ?? c;
 export const percent = (v: number) => pct.format(v);
 /** Número con 1 decimal en el formato activo (p. ej. meses de colchón: 5.7 o 5,7). */
@@ -66,24 +71,47 @@ export function formatNextPayday(p: NextPayday): string {
   return `${label} (en ${p.daysUntil} días)`;
 }
 
+/** true si el texto empieza con signo menos (ignorando espacios). */
+const startsNegative = (raw: string) => /^\s*-/.test(raw);
+
 /**
  * Da formato mientras se escribe (máximo 2 decimales).
  * Con coma decimal: 1234567,5 → 1.234.567,5. Con punto decimal: 1234567.5 → 1,234,567.5.
+ * Con `allowNegative`, un «-» al inicio se conserva (saldos de cuentas que quedaron en negativo).
  */
-export function formatTyped(raw: string, sep: DecimalSep = ","): string {
+export function formatTyped(raw: string, sep: DecimalSep = ",", allowNegative = false): string {
   const group = sep === "," ? "." : ",";
+  const sign = allowNegative && startsNegative(raw) ? "-" : "";
   const keep = raw.replace(sep === "," ? /[^\d,]/g : /[^\d.]/g, "");
   const i = keep.indexOf(sep);
   const intPart = (i === -1 ? keep : keep.slice(0, i)).replace(/^0+(?=\d)/, "");
   const dec = i === -1 ? null : keep.slice(i + 1).split(sep).join("").slice(0, 2);
   const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, group);
-  return dec === null ? grouped : `${grouped || "0"}${sep}${dec}`;
+  return sign + (dec === null ? grouped : `${grouped || "0"}${sep}${dec}`);
 }
 
 /** Texto ya formateado → número (null si tiene más de un separador decimal). */
-export function parseTyped(raw: string, sep: DecimalSep = ","): number | null {
+export function parseTyped(raw: string, sep: DecimalSep = ",", allowNegative = false): number | null {
   const cleaned = raw.replace(sep === "," ? /[^\d,]/g : /[^\d.]/g, "");
   if (cleaned.split(sep).length > 2) return null;
   const n = parseFloat(sep === "," ? cleaned.replace(",", ".") : cleaned);
-  return Number.isFinite(n) ? Math.min(Math.max(n, 0), 1e12) : 0;
+  if (!Number.isFinite(n)) return 0;
+  const signed = allowNegative && startsNegative(raw) ? -n : n;
+  return Math.min(Math.max(signed, allowNegative ? -1e12 : 0), 1e12);
+}
+
+/** Moneda sugerida según la región del navegador (p. ej. «es-PR» → USD, «es-CR» → CRC). */
+const REGION_CURRENCY: Record<string, BaseCurrency> = {
+  PR: "USD", US: "USD", CR: "CRC", MX: "MXN", CO: "COP", CL: "CLP", PE: "PEN", AR: "ARS",
+  ES: "EUR", DE: "EUR", FR: "EUR", IT: "EUR", PT: "EUR", NL: "EUR", BE: "EUR", AT: "EUR", IE: "EUR", FI: "EUR", GR: "EUR",
+  SK: "EUR", SI: "EUR", EE: "EUR", LV: "EUR", LT: "EUR", LU: "EUR", MT: "EUR", CY: "EUR", HR: "EUR",
+};
+
+export function suggestCurrency(langs: readonly string[]): BaseCurrency {
+  for (const tag of langs) {
+    // La región es la subetiqueta de 2 letras después del idioma: «es-PR», «en-US», «es-419» no cuenta.
+    const region = tag.split(/[-_]/).slice(1).find((p) => /^[A-Za-z]{2}$/.test(p))?.toUpperCase();
+    if (region && REGION_CURRENCY[region]) return REGION_CURRENCY[region]!;
+  }
+  return "USD";
 }

@@ -1,17 +1,19 @@
-import type { Budget } from "./schema";
+import type { BaseCurrency, Budget } from "./schema";
 
 export const uid = () => crypto.randomUUID().slice(0, 12);
 
-/** Moneda principal de un presupuesto nuevo (Puerto Rico: dólares). */
-export const DEFAULT_BASE_CURRENCY = "USD" as const;
-
-/** Presupuesto limpio: sin ninguna fila ni dato; cada persona arma el suyo. */
-export function emptyBudget(): Budget {
+/**
+ * Presupuesto limpio: sin ninguna fila ni dato; cada persona arma el suyo.
+ * La moneda la elige la persona en el asistente inicial; sin indicarla se usa CRC
+ * (igual que los presupuestos anteriores, que no guardaban `baseCurrency`).
+ */
+export function emptyBudget(base: BaseCurrency = "CRC"): Budget {
   return {
-    baseCurrency: DEFAULT_BASE_CURRENCY,
+    baseCurrency: base,
     profile: { name: "", age: "", profession: "", goals: "", motivators: "", notes: "" },
-    // Con base USD es «US$ por 1 EUR» (moneda secundaria); se puede ajustar en Presupuesto.
-    exchangeRate: 1.07,
+    // En CRC es ₡ por US$1 (se sincroniza solo); en las demás es la moneda principal por 1 de la secundaria
+    // y se ajusta a mano en Presupuesto.
+    exchangeRate: base === "CRC" ? 445 : 1,
     exchangeAuto: true,
     income: { fixed: 0, extras: 0, taxes: 0 },
     essentials: [],

@@ -6,6 +6,14 @@ export type Currency = BaseCurrency;
 export const baseCurrency = (b: Pick<Budget, "baseCurrency">): BaseCurrency => b.baseCurrency ?? "CRC";
 export const secondaryCurrency = (base: BaseCurrency): BaseCurrency => (base === "USD" ? "EUR" : "USD");
 
+/**
+ * Moneda que se muestra: la elegida en el navegador si es la principal o la secundaria; si nunca se eligió
+ * (null) o ya no aplica, la principal. Así un presupuesto nuevo en colones no arranca mostrando dólares.
+ */
+export function resolveViewCurrency(saved: BaseCurrency | null, base: BaseCurrency): BaseCurrency {
+  return saved !== null && (saved === base || saved === secondaryCurrency(base)) ? saved : base;
+}
+
 export const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 const sumItems = (xs: readonly Item[]) => sum(xs.map((x) => x.monthly));
 

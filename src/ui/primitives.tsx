@@ -81,7 +81,8 @@ export function TextArea({
 }
 
 /** Número → texto con el separador decimal de la moneda principal (ver `setNumberLocale`). */
-const fromNumber = (v: number, sep: DecimalSep) => (v ? formatTyped(String(v).replace(".", sep), sep) : "");
+const fromNumber = (v: number, sep: DecimalSep, allowNegative = false) =>
+  v ? formatTyped(String(v).replace(".", sep), sep, allowNegative) : "";
 
 /** Campo numérico crudo (sin conversión de moneda ni periodo), con separadores de miles al escribir. */
 export function NumberField({
@@ -91,6 +92,7 @@ export function NumberField({
   prefix,
   suffix,
   className = "",
+  allowNegative = false,
 }: {
   value: number;
   onChange: (n: number) => void;
@@ -98,13 +100,15 @@ export function NumberField({
   prefix?: string;
   suffix?: string;
   className?: string;
+  /** Acepta un «-» al inicio (saldo de una cuenta que quedó en negativo). */
+  allowNegative?: boolean;
 }) {
   const [raw, setRaw] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
   // Coma o punto decimal según la moneda principal (CRC: 1.234,56 · USD: 1,234.56).
   const sep = typedDecimalSep();
-  const text = raw ?? fromNumber(value, sep);
+  const text = raw ?? fromNumber(value, sep, allowNegative);
 
   // Mantiene el cursor junto al mismo dígito después de reformatear.
   useLayoutEffect(() => {
@@ -126,17 +130,19 @@ export function NumberField({
         aria-label={label}
         inputMode="decimal"
         placeholder="0"
-        className={`${inputBase} num text-right ${prefix ? "pl-8" : ""} ${suffix ? "pr-8" : ""}`}
+        className={`${inputBase} num text-right ${suffix ? "pr-8" : ""}`}
+        // El espacio a la izquierda crece con el símbolo (₡, US$, MX$, COP…) para que no tape el número.
+        style={prefix ? { paddingLeft: `calc(${prefix.length}ch + 1.25rem)` } : undefined}
         value={text}
-        onFocus={() => setRaw(fromNumber(value, sep))}
+        onFocus={() => setRaw(fromNumber(value, sep, allowNegative))}
         onBlur={() => setRaw(null)}
         onChange={(e) => {
           const el = e.target;
           const pos = el.selectionStart ?? el.value.length;
-          const significant = sep === "," ? /[\d,]/ : /[\d.]/;
+          const significant = sep === "," ? (allowNegative ? /[-\d,]/ : /[\d,]/) : allowNegative ? /[-\d.]/ : /[\d.]/;
           const sig = (t: string) => [...t].filter((ch) => significant.test(ch)).length;
           const before = sig(el.value.slice(0, pos));
-          const formatted = formatTyped(el.value, sep);
+          const formatted = formatTyped(el.value, sep, allowNegative);
           // posición en el texto nuevo tras `before` caracteres significativos
           let seen = 0;
           let at = formatted.length;
@@ -151,7 +157,7 @@ export function NumberField({
             }
           caret.current = at;
           setRaw(formatted);
-          const n = parseTyped(formatted, sep);
+          const n = parseTyped(formatted, sep, allowNegative);
           if (n !== null) onChange(n);
         }}
       />

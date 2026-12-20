@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Budget } from "./shared/schema";
 import { CURRENCIES } from "./shared/schema";
-import { baseCurrency, type Currency, type Period } from "./shared/calc";
+import { baseCurrency, resolveViewCurrency, type Currency, type Period } from "./shared/calc";
 import { setNumberLocale } from "./shared/format";
 
 export interface OfficialRate {
@@ -42,24 +42,27 @@ export const useBudget = () => {
 };
 
 const VIEW_KEY = "pf-view";
-const loadView = (): View => {
+/** Vista guardada en el navegador. `currency: null` = nunca se eligió (se usa la moneda principal). */
+type StoredView = { period: Period; currency: Currency | null };
+const loadView = (): StoredView => {
   try {
     const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}");
-    const cur = (CURRENCIES as readonly string[]).includes(v.currency) ? (v.currency as Currency) : "USD";
+    const cur = (CURRENCIES as readonly string[]).includes(v.currency) ? (v.currency as Currency) : null;
     return {
       period: v.period === "biweekly" ? "biweekly" : "monthly",
       currency: cur,
     };
   } catch {
-    return { period: "monthly", currency: "USD" };
+    return { period: "monthly", currency: null };
   }
 };
+
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [budget, setBudget] = useState<Budget | null>(null);
   const [status, setStatus] = useState<SaveStatus>("loading");
   const [errorMessage, setErrorMessage] = useState("");
-  const [view, setViewState] = useState<View>(loadView);
+  const [storedView, setViewState] = useState<StoredView>(loadView);
 
   const version = useRef(0);
   const dirty = useRef(false);
@@ -185,7 +188,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("visibilitychange", onHide);
   }, [flush]);
 
-  const setView = useCallback((v: Partial<View>) => {
+  const setView = useCallback((v: Partial<StoredView>) => {
     setViewState((prev) => {
       const next = { ...prev, ...v };
       try {
@@ -199,7 +202,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const [officialRate, setOfficialRate] = useState<OfficialRate | null>(null);
   const [rateStatus, setRateStatus] = useState<"loading" | "ok" | "error">("loading");
+  // El tipo de cambio oficial (BCCR) solo aplica cuando la moneda principal es CRC.
+  const usesOfficialRate = budget !== null && baseCurrency(budget) === "CRC";
   useEffect(() => {
+    if (!usesOfficialRate) return;
     let alive = true;
     fetch("/api/exchange-rate")
       .then((r) => (r.ok ? (r.json() as Promise<OfficialRate>) : Promise.reject(new Error("rate"))))
@@ -212,7 +218,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [usesOfficialRate]);
   useEffect(() => {
     if (!budget || !officialRate || budget.exchangeAuto === false || baseCurrency(budget) !== "CRC") return;
     if (budget.exchangeRate === officialRate.venta && budget.exchangeDate === officialRate.fecha) return;
@@ -221,6 +227,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   // El formato de números (1,234.56 o 1.234,56) sigue a la moneda principal; se fija antes de pintar las páginas.
   if (budget) setNumberLocale(baseCurrency(budget));
+
+  const view = useMemo<View>(
+    () => ({ period: storedView.period, currency: resolveViewCurrency(storedView.currency, budget ? baseCurrency(budget) : "CRC") }),
+    [storedView, budget],
+  );
 
   const value = useMemo<Ctx>(
     () => ({ budget, status, errorMessage, update, reload: load, officialRate, rateStatus, view, setView }),
