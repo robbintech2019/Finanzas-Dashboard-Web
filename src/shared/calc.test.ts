@@ -91,6 +91,10 @@ describe("patrimonio y cobertura", () => {
     b.accounts = [{ id: "a", name: "", bank: "", crc: 300_000, usd: 0 }];
     expect(emergencyCoverage(b)).toBe(3);
     expect(emergencyCoverage(emptyBudget())).toBeNull();
+    const neg = emptyBudget();
+    neg.essentials = [{ id: "e", name: "Renta", monthly: 100 }];
+    neg.accounts = [{ id: "s", name: "Ahorro", bank: "", crc: -50, usd: 0, kind: "savings" }];
+    expect(emergencyCoverage(neg)).toBe(0);
   });
 
   it("separa dinero disponible y ahorro: ambos suman al patrimonio, solo ahorro al colchón", async () => {

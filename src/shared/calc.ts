@@ -147,7 +147,8 @@ export function emergencyCoverage(b: Budget): number | null {
   const t = totals(b);
   const monthly = t.essentials + t.debts;
   if (monthly <= 0) return null;
-  return netWorth(b).savings / monthly;
+  // Un ahorro en negativo (gastos que superan el saldo) no es «colchón negativo»: cuenta como 0 meses.
+  return Math.max(0, netWorth(b).savings / monthly);
 }
 
 /** Meses para liquidar una deuda con cuota fija. null = sin datos; Infinity = la cuota no cubre intereses. */

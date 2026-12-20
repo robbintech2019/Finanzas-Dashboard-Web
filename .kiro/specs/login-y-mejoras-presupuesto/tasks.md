@@ -193,7 +193,7 @@
   - `README.md` y `CHANGELOG.md`: login, primera configuración, `SETUP_CODE`, restablecer la contraseña y las mejoras del presupuesto.
   - _Requisitos: 3.3, 8.3_
 
-- [ ] 11. Verificación final en el navegador (con una copia de `.wrangler/state`)
+- [x] 11. Verificación final en el navegador (con una copia de `.wrangler/state`)
   - Recorrer el asistente con USD y con CRC: símbolos, formato de números y moneda de vista.
   - Iniciar y cerrar sesión, y el bloqueo con 5 intentos.
   - Sesión vencida a mitad de una edición: borrar la fila en `sessions` y confirmar que los cambios se guardan al volver a entrar.
