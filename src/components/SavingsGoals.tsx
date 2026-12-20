@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { goalPlan, goalsMonthly, localToday, monthOf, toDisplay, totals } from "../shared/calc";
+import { baseCurrency, goalPlan, goalsMonthly, localToday, monthOf, toDisplay, totals, secondaryCurrency } from "../shared/calc";
 import { uid } from "../shared/defaults";
 import { money } from "../shared/format";
 import { MAX_GOALS, type Goal } from "../shared/schema";
@@ -57,7 +57,9 @@ export function SavingsGoals() {
     setFocusTarget(null);
   }, [focusTarget]);
 
-  const show = (crc: number) => money(toDisplay(crc, "monthly", view.currency, b.exchangeRate), view.currency);
+  const baseCur = baseCurrency(b);
+  const activeCur = view.currency === baseCur || view.currency === secondaryCurrency(baseCur) ? view.currency : baseCur;
+  const show = (amt: number) => money(toDisplay(amt, "monthly", activeCur, b.exchangeRate, baseCur), activeCur);
   const goals = b.goals ?? [];
   const month = monthOf(localToday());
   const asked = goalsMonthly(b, month);

@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, ChevronDown, ChevronUp, CreditCard, PiggyBank, ReceiptText, Wallet } from "lucide-react";
 import { baseCurrency, debtBalance, debtKind, debtsWithoutPayment, emergencyCoverage, hasAssets, localToday, monthOf, monthProgress, monthSpending, monthsToPayoff, netWorth, nextPayday, profileKind, secondaryCurrency, spendingHighlights, toDisplay, totals, variableIncome, type Currency, type MonthSpending } from "@/shared/calc";
-import { formatNextPayday, money, months, percent } from "@/shared/format";
+import { formatNextPayday, money, months, numberLocale, oneDecimal, percent } from "@/shared/format";
 import { CardTitle, Chip, E_OUT, E_P4, E_INOUT, MCard, Magnetic, ViewHead, cardV, rowV, useCountUp } from "@/components/ui/fy";
 import { useBudget, useStore } from "@/store";
 import { GettingStarted } from "@/components/GettingStarted";
@@ -435,7 +435,7 @@ export function Resumen({ go }: { go: (p: string) => void }) {
   const hasItems = b.essentials.length + b.savings.length + b.luxuries.length + b.debts.length > 0;
   const next =
     t.net === 0 && profileKind(b) !== "salaried" && variableIncome(b, monthOf(localToday())).source === "history"
-      ? { title: "Tu ingreso variable estimado es ₡0", detail: b.incomeBasis === "lowest" ? "Al menos uno de tus últimos meses quedó en ₡0. Anota lo que recibiste o cambia la base a Promedio." : "Anota lo que recibiste en los últimos meses para que el resumen calcule tu presupuesto.", cta: "Ir a ingresos variables", to: "presupuesto" }
+      ? { title: `Tu ingreso variable estimado es ${money(0, baseCur)}`, detail: b.incomeBasis === "lowest" ? `Al menos uno de tus últimos meses quedó en ${money(0, baseCur)}. Anota lo que recibiste o cambia la base a Promedio.` : "Anota lo que recibiste en los últimos meses para que el resumen calcule tu presupuesto.", cta: "Ir a ingresos variables", to: "presupuesto" }
       : t.net === 0
       ? { title: "Registra tus ingresos", detail: "Con lo que ganas cada periodo, el resumen puede calcular todo lo demás.", cta: "Ir a Presupuesto", to: "presupuesto" }
       : !hasItems
@@ -453,9 +453,9 @@ export function Resumen({ go }: { go: (p: string) => void }) {
                 to: "deudas",
               }
           : priority
-            ? { title: `Pagar primero: ${priority.name || "tu deuda con mayor tasa"}`, detail: `Es la de mayor tasa (${priority.rate.toLocaleString("es-CR")}% anual): pagarla antes reduce los intereses. Saldo ${money(D(priority.balance, false), cur)}.`, cta: "Ver deudas", to: "deudas" }
+            ? { title: `Pagar primero: ${priority.name || "tu deuda con mayor tasa"}`, detail: `Es la de mayor tasa (${priority.rate.toLocaleString(numberLocale())}% anual): pagarla antes reduce los intereses. Saldo ${money(D(priority.balance, false), cur)}.`, cta: "Ver deudas", to: "deudas" }
             : cov === null || cov < 3
-              ? { title: "Construye tu colchón de emergencia", detail: cov === null ? "Aún no anotas lo que ya tienes ahorrado. La meta es cubrir de 3 a 6 meses de gastos obligatorios." : `Hoy cubres ${cov.toFixed(1).replace(".", ",")} meses. La meta es de 3 a 6.`, cta: "Ver ahorros", to: "ahorros" }
+              ? { title: "Construye tu colchón de emergencia", detail: cov === null ? "Aún no anotas lo que ya tienes ahorrado. La meta es cubrir de 3 a 6 meses de gastos obligatorios." : `Hoy cubres ${oneDecimal(cov)} meses. La meta es de 3 a 6.`, cta: "Ver ahorros", to: "ahorros" }
               : { title: "Vas en orden", detail: "Sin deudas con saldo y con colchón suficiente. Revisa tu presupuesto de vez en cuando.", cta: "Revisar presupuesto", to: "presupuesto" };
 
   const rule: { label: string; detail: string; actual: number; goal: string; ok: boolean }[] = [
@@ -569,7 +569,7 @@ export function Resumen({ go }: { go: (p: string) => void }) {
           <motion.section variants={cardV} style={{ gridArea: "tr" }} aria-label="Colchón de emergencia" className="fy-swirl flex min-h-[200px] flex-col rounded-[20px] p-[18px] shadow-[var(--fy-shadow)] sm:p-5">
             <h2 className="text-[18px] font-medium tracking-[-0.02em]">Colchón de emergencia</h2>
             <p className="num mt-auto pt-3 text-center text-[40px] font-semibold tracking-[-0.02em] xl:text-[42px]">
-              {cov === null ? "—" : `${(covTenths / 10).toFixed(1).replace(".", ",")} meses`}
+              {cov === null ? "—" : `${oneDecimal(covTenths / 10)} meses`}
             </p>
             <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/20" role="progressbar" aria-label="Avance hacia 6 meses de colchón" aria-valuemin={0} aria-valuemax={6} aria-valuenow={cov === null ? 0 : Math.min(cov, 6)}>
               <motion.div className="h-full origin-left rounded-full bg-[var(--fy-ontint)]" initial={{ scaleX: 0 }} animate={{ scaleX: cov === null ? 0 : Math.min(cov / 6, 1) }} transition={{ duration: 1, ease: E_OUT, delay: 0.6 }} />

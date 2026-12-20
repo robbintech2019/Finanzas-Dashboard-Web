@@ -215,7 +215,13 @@ export function Perfil({ go }: { go: (p: string) => void }) {
           value={curBase}
           onChange={(v) => {
             const next = v as BaseCurrency;
-            update((x) => ({ ...x, baseCurrency: next, exchangeAuto: next === "CRC" }));
+            // El tipo de cambio anterior no sirve para la nueva pareja de monedas: en CRC se vuelve a
+            // sincronizar solo; en las demás arranca en 1 y se ajusta a mano en Presupuesto.
+            update((x) =>
+              x.baseCurrency === next
+                ? x
+                : { ...x, baseCurrency: next, exchangeAuto: next === "CRC", exchangeRate: next === "CRC" ? 445 : 1, exchangeDate: undefined },
+            );
             setView({ currency: next });
           }}
           options={currencyOptions}

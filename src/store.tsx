@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { Budget } from "./shared/schema";
 import { CURRENCIES } from "./shared/schema";
 import { baseCurrency, type Currency, type Period } from "./shared/calc";
+import { setNumberLocale } from "./shared/format";
 
 export interface OfficialRate {
   compra: number;
@@ -44,13 +45,13 @@ const VIEW_KEY = "pf-view";
 const loadView = (): View => {
   try {
     const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "{}");
-    const cur = (CURRENCIES as readonly string[]).includes(v.currency) ? (v.currency as Currency) : "CRC";
+    const cur = (CURRENCIES as readonly string[]).includes(v.currency) ? (v.currency as Currency) : "USD";
     return {
       period: v.period === "biweekly" ? "biweekly" : "monthly",
       currency: cur,
     };
   } catch {
-    return { period: "monthly", currency: "CRC" };
+    return { period: "monthly", currency: "USD" };
   }
 };
 
@@ -217,6 +218,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (budget.exchangeRate === officialRate.venta && budget.exchangeDate === officialRate.fecha) return;
     update((b) => ({ ...b, exchangeAuto: true, exchangeRate: officialRate.venta, exchangeDate: officialRate.fecha }));
   }, [budget, officialRate, update]);
+
+  // El formato de números (1,234.56 o 1.234,56) sigue a la moneda principal; se fija antes de pintar las páginas.
+  if (budget) setNumberLocale(baseCurrency(budget));
 
   const value = useMemo<Ctx>(
     () => ({ budget, status, errorMessage, update, reload: load, officialRate, rateStatus, view, setView }),

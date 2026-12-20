@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { applyPayment, debtBalance, debtProgress, periodFactor, previewPayment, removePayment, toDisplay, totalPayments } from "../shared/calc";
+import { baseCurrency, payoffTolerance, applyPayment, debtBalance, debtProgress, periodFactor, previewPayment, removePayment, toDisplay, totalPayments, secondaryCurrency } from "../shared/calc";
 import { uid } from "../shared/defaults";
 import { money } from "../shared/format";
 import { MAX_PAYMENTS, MAX_TOTAL_PAYMENTS, fitsBodyLimit, isValidIsoDate, type Budget, type Debt } from "../shared/schema";
@@ -29,13 +29,16 @@ export function DebtPayments({ debt: d }: { debt: Debt }) {
   const [amount, setAmount] = useState(0);
   const [date, setDate] = useState(today);
 
-  const show = (crc: number) => money(toDisplay(crc, "monthly", view.currency, b.exchangeRate), view.currency);
+  const baseCur = baseCurrency(b);
+  const activeCur = view.currency === baseCur || view.currency === secondaryCurrency(baseCur) ? view.currency : baseCur;
+  const show = (amt: number) => money(toDisplay(amt, "monthly", activeCur, b.exchangeRate, baseCur), activeCur);
   const progress = debtProgress(d);
   const payments = d.payments ?? [];
   const max = today();
   const validDate = isValidIsoDate(date) && date <= max;
   const bal = debtBalance(d, b.exchangeRate);
-  const pv = previewPayment(d, amount, validDate ? date : max, b.exchangeRate);
+  const tol = payoffTolerance(baseCur);
+  const pv = previewPayment(d, amount, validDate ? date : max, b.exchangeRate, tol);
   const full = totalPayments(b) >= MAX_TOTAL_PAYMENTS;
   const canSave = amount > 0 && bal > 0 && validDate && pv.amount > 0 && !full;
   const formOpen = open && bal > 0;
@@ -55,7 +58,7 @@ export function DebtPayments({ debt: d }: { debt: Debt }) {
   const save = () => {
     if (!canSave) return;
     const id = uid();
-    const withPayment = (x: Budget) => ({ ...x, debts: x.debts.map((i) => (i.id === d.id ? applyPayment(i, amount, date, id, b.exchangeRate) : i)) });
+    const withPayment = (x: Budget) => ({ ...x, debts: x.debts.map((i) => (i.id === d.id ? applyPayment(i, amount, date, id, b.exchangeRate, tol) : i)) });
     if (!fitsBodyLimit(withPayment(b))) {
       setTooBig(true);
       return;

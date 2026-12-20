@@ -1,6 +1,6 @@
 import { accountKind, baseCurrency, emergencyCoverage, hasAssets, netWorth, secondaryCurrency, toDisplay } from "../shared/calc";
 import { uid } from "../shared/defaults";
-import { money } from "../shared/format";
+import { currencySymbol, money, oneDecimal } from "../shared/format";
 import type { AccountKind, Asset } from "../shared/schema";
 import { AddButton, AmountField, Card, CardHead, DeleteButton, Empty, NumberField, SelectField, Stat, TextField } from "../ui/primitives";
 import { SavingsGoals } from "../components/SavingsGoals";
@@ -21,6 +21,7 @@ export function Ahorros() {
   const cov = emergencyCoverage(b);
   const baseCur = baseCurrency(b);
   const secCur = secondaryCurrency(baseCur);
+  const dualCurrency = baseCur === "CRC";
   const activeCur = view.currency === baseCur || view.currency === secCur ? view.currency : baseCur;
   const show = (amt: number) => money(toDisplay(amt, "monthly", activeCur, b.exchangeRate, baseCur), activeCur);
 
@@ -87,10 +88,16 @@ export function Ahorros() {
                     />
                     <DeleteButton label={`Quitar ${a.name || "cuenta"}`} onClick={() => update((x) => ({ ...x, accounts: x.accounts.filter((i) => i.id !== a.id) }))} />
                   </div>
-                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    <TextField label="Banco o lugar" placeholder={kind === "available" ? "Banco, SINPE o efectivo" : "Banco"} value={a.bank} onChange={(v) => patchAcc(a.id, { bank: v })} />
-                    <NumberField label="Monto en colones" prefix="₡" value={a.crc} onChange={(v) => patchAcc(a.id, { crc: v })} />
-                    <NumberField label="Monto en dólares" prefix="$" value={a.usd} onChange={(v) => patchAcc(a.id, { usd: v })} />
+                  <div className={`mt-2 grid grid-cols-1 gap-2 ${dualCurrency ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+                    <TextField
+                      label="Banco o lugar"
+                      placeholder={kind === "available" ? (dualCurrency ? "Banco, SINPE o efectivo" : "Banco, ATH Móvil o efectivo") : "Banco"}
+                      value={a.bank}
+                      onChange={(v) => patchAcc(a.id, { bank: v })}
+                    />
+                    {/* `crc` guarda el monto en la moneda principal; el campo en dólares solo aplica a cuentas bimoneda en colones. */}
+                    <NumberField label={dualCurrency ? "Monto en colones" : "Monto"} prefix={currencySymbol(baseCur)} value={a.crc} onChange={(v) => patchAcc(a.id, { crc: v })} />
+                    {dualCurrency && <NumberField label="Monto en dólares" prefix="$" value={a.usd} onChange={(v) => patchAcc(a.id, { usd: v })} />}
                   </div>
                 </li>
               );
@@ -117,7 +124,7 @@ export function Ahorros() {
           </dl>
         </Card>
         <Card>
-          <Stat label="Colchón de emergencia" value={cov === null ? "—" : `${cov.toFixed(1).replace(".", ",")} meses`} />
+          <Stat label="Colchón de emergencia" value={cov === null ? "—" : `${oneDecimal(cov)} meses`} />
           <p className="mt-2 text-sm text-muted-foreground">
             Cuántos meses de gastos obligatorios (esenciales + cuotas) cubre tu dinero marcado como <strong className="font-medium text-foreground">Ahorro</strong>. El dinero disponible del día a día no se suma aquí. Una meta común es entre 3 y 6 meses.
           </p>

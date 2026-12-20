@@ -162,15 +162,18 @@ export interface PaymentPreview {
  * Cómo se reparte un pago. Los intereses se cobran una vez por mes calendario
  * (saldo × tasa anual ÷ 12): un segundo abono en el mismo mes va completo al saldo.
  */
-export function previewPayment(d: Debt, amount: number, date: string, exchangeRate = 1): PaymentPreview {
+/** Diferencia con el total que aún se toma como pago completo: ₡1 en colones, 1 centavo en monedas con decimales. */
+export const payoffTolerance = (base: BaseCurrency): number => (base === "CRC" ? 1 : 0.01);
+
+export function previewPayment(d: Debt, amount: number, date: string, exchangeRate = 1, tolerance = 1): PaymentPreview {
   const curBalance = debtBalance(d, exchangeRate);
   const month = date.slice(0, 7);
   const charged = (d.payments ?? []).some((p) => p.date.slice(0, 7) === month);
   const interest = charged ? 0 : round2(curBalance * (d.rate / 100 / 12));
   const payoff = round2(curBalance + interest);
   const want = Math.max(amount, 0);
-  // A menos de ₡1 del total (p. ej. por redondeo al pagar en dólares) se toma como pago total.
-  const amt = round2(want >= payoff - 1 ? payoff : want);
+  // Muy cerca del total (₡1 en colones, p. ej. por redondeo al pagar en dólares) se toma como pago total.
+  const amt = round2(want >= payoff - tolerance ? payoff : want);
   const principal = round2(amt - interest);
   return {
     interest,
@@ -186,9 +189,9 @@ export function previewPayment(d: Debt, amount: number, date: string, exchangeRa
  * Registra un pago: baja el saldo y lo agrega al historial (del más reciente al más antiguo).
  * Si el historial está lleno y el pago es más antiguo que todos, no se registra (no se podría deshacer).
  */
-export function applyPayment(d: Debt, amount: number, date: string, id: string, exchangeRate = 1): Debt {
+export function applyPayment(d: Debt, amount: number, date: string, id: string, exchangeRate = 1, tolerance = 1): Debt {
   const curBalance = debtBalance(d, exchangeRate);
-  const pv = previewPayment(d, amount, date, exchangeRate);
+  const pv = previewPayment(d, amount, date, exchangeRate, tolerance);
   if (pv.amount <= 0) return d;
   const payment: Payment = { id, date, amount: pv.amount, interest: pv.interest, principal: pv.principal };
   const payments = [payment, ...(d.payments ?? [])].sort((a, b) => b.date.localeCompare(a.date)).slice(0, MAX_PAYMENTS);

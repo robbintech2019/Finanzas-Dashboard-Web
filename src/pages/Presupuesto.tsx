@@ -89,8 +89,8 @@ export function Presupuesto({ go }: { go: (p: string) => void }) {
                 {vi.estimate > 0
                   ? "Sale de los ingresos que anotas abajo."
                   : vi.basis === "lowest"
-                    ? "Uno de tus últimos meses quedó en ₡0. Anota lo que recibiste o cambia la base a Promedio."
-                    : "Tus ingresos anotados de los últimos meses suman ₡0. Anota lo que recibiste."}
+                    ? `Uno de tus últimos meses quedó en ${money(0, baseCur)}. Anota lo que recibiste o cambia la base a Promedio.`
+                    : `Tus ingresos anotados de los últimos meses suman ${money(0, baseCur)}. Anota lo que recibiste.`}
               </p>
             </div>
           )}

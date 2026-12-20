@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { emptyBudget } from "./defaults";
-import { applyPayment, cardMetrics, debtBalance, debtProgress, debtsWithoutPayment, hasAssets, monthSpending, totalPayments, emergencyCoverage, fromDisplay, monthsToPayoff, netWorth, nextPayday, previewPayment, removePayment, toDisplay, totals } from "./calc";
+import { applyPayment, cardMetrics, debtBalance, debtProgress, debtsWithoutPayment, hasAssets, monthSpending, totalPayments, emergencyCoverage, fromDisplay, monthsToPayoff, netWorth, nextPayday, payoffTolerance, previewPayment, removePayment, toDisplay, totals } from "./calc";
 import type { Debt } from "./schema";
 
 describe("totals", () => {
@@ -335,5 +335,17 @@ describe("tarjetas de crédito", () => {
     const updated = applyPayment(b.debts[1]!, 45_000, "2026-12-15", "p1", 500);
     expect(updated.balance).toBe(0);
     expect(updated.balanceUsd).toBe(50);
+  });
+});
+
+describe("tolerancia de pago total según moneda", () => {
+  const debt = { id: "d1", name: "Préstamo", payment: 100, rate: 0, balance: 1000 };
+  it("en colones, quedar a ₡1 o menos del total cuenta como pago completo", () => {
+    expect(previewPayment(debt, 999.5, "2026-12-01", 1, payoffTolerance("CRC")).amount).toBe(1000);
+  });
+  it("en dólares, quedar a $0.50 del total no salda la deuda", () => {
+    const pv = previewPayment(debt, 999.5, "2026-12-01", 1, payoffTolerance("USD"));
+    expect(pv.amount).toBe(999.5);
+    expect(pv.balance).toBe(0.5);
   });
 });

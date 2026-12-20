@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { MCard } from "@/components/ui/fy";
 import { baseCurrency, fromDisplay, secondaryCurrency, toDisplay } from "../shared/calc";
-import { currencySymbol, formatTyped } from "../shared/format";
+import { currencySymbol, formatTyped, parseTyped, typedDecimalSep, type DecimalSep } from "../shared/format";
 import { useBudget, useStore } from "../store";
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -80,15 +80,8 @@ export function TextArea({
   );
 }
 
-/** Texto → número. El punto separa miles y la coma los decimales (como se escribe en Costa Rica). */
-const parse = (raw: string) => {
-  const cleaned = raw.replace(/[^\d,]/g, "");
-  if ((cleaned.match(/,/g)?.length ?? 0) > 1) return null;
-  const n = parseFloat(cleaned.replace(",", "."));
-  return Number.isFinite(n) ? Math.min(Math.max(n, 0), 1e12) : 0;
-};
-
-const fromNumber = (v: number) => (v ? formatTyped(String(v).replace(".", ",")) : "");
+/** Número → texto con el separador decimal de la moneda principal (ver `setNumberLocale`). */
+const fromNumber = (v: number, sep: DecimalSep) => (v ? formatTyped(String(v).replace(".", sep), sep) : "");
 
 /** Campo numérico crudo (sin conversión de moneda ni periodo), con separadores de miles al escribir. */
 export function NumberField({
@@ -109,7 +102,9 @@ export function NumberField({
   const [raw, setRaw] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
   const caret = useRef<number | null>(null);
-  const text = raw ?? fromNumber(value);
+  // Coma o punto decimal según la moneda principal (CRC: 1.234,56 · USD: 1,234.56).
+  const sep = typedDecimalSep();
+  const text = raw ?? fromNumber(value, sep);
 
   // Mantiene el cursor junto al mismo dígito después de reformatear.
   useLayoutEffect(() => {
@@ -133,21 +128,22 @@ export function NumberField({
         placeholder="0"
         className={`${inputBase} num text-right ${prefix ? "pl-8" : ""} ${suffix ? "pr-8" : ""}`}
         value={text}
-        onFocus={() => setRaw(fromNumber(value))}
+        onFocus={() => setRaw(fromNumber(value, sep))}
         onBlur={() => setRaw(null)}
         onChange={(e) => {
           const el = e.target;
           const pos = el.selectionStart ?? el.value.length;
-          const sig = (t: string) => t.replace(/[^\d,]/g, "").length;
+          const significant = sep === "," ? /[\d,]/ : /[\d.]/;
+          const sig = (t: string) => [...t].filter((ch) => significant.test(ch)).length;
           const before = sig(el.value.slice(0, pos));
-          const formatted = formatTyped(el.value);
+          const formatted = formatTyped(el.value, sep);
           // posición en el texto nuevo tras `before` caracteres significativos
           let seen = 0;
           let at = formatted.length;
           if (before === 0) at = 0;
           else
             for (let i = 0; i < formatted.length; i++) {
-              if (/[\d,]/.test(formatted[i]!)) seen++;
+              if (significant.test(formatted[i]!)) seen++;
               if (seen === before) {
                 at = i + 1;
                 break;
@@ -155,7 +151,7 @@ export function NumberField({
             }
           caret.current = at;
           setRaw(formatted);
-          const n = parse(formatted);
+          const n = parseTyped(formatted, sep);
           if (n !== null) onChange(n);
         }}
       />
@@ -168,7 +164,7 @@ export function NumberField({
   );
 }
 
-/** Importe guardado en colones/mes; se muestra según el periodo y la moneda elegidos. */
+/** Importe guardado en la moneda principal, por mes; se muestra según el periodo y la moneda elegidos. */
 export function AmountField({
   value,
   onChange,
@@ -177,7 +173,7 @@ export function AmountField({
   className = "",
 }: {
   value: number;
-  onChange: (crcMonthly: number) => void;
+  onChange: (baseMonthly: number) => void;
   label: string;
   periodic?: boolean;
   className?: string;
