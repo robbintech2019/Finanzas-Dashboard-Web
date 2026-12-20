@@ -70,7 +70,7 @@
   - Pruebas en `worker/mcp.test.ts`: editar y borrar por MCP un gasto con cuenta ajusta el saldo. El conteo de herramientas sigue en 31.
   - _Requisitos: 7.9_
 
-- [ ] 4. Interfaz de «Donaciones y Regalos»
+- [x] 4. Interfaz de «Donaciones y Regalos»
   - `src/styles.css`: token `--fy-give` para el tema claro y el oscuro, de la misma familia de acento.
   - `src/pages/Presupuesto.tsx`: cuarta entrada en `SECTIONS` («Donaciones y Regalos», con la pista «Lo que das a otros: donaciones, ofrendas y regalos»), usando `sectionItems`.
   - `src/pages/Gastos.tsx`: `SECTION_LABEL` y `SECTIONS` suman `giving`. El selector de rubro y «Por rubro» la incluyen.

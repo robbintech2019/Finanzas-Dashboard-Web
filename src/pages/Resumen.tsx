@@ -1,20 +1,21 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, ChevronDown, ChevronUp, CreditCard, PiggyBank, ReceiptText, Wallet } from "lucide-react";
-import { baseCurrency, debtBalance, debtKind, debtsWithoutPayment, emergencyCoverage, hasAssets, localToday, monthOf, monthProgress, monthSpending, monthsToPayoff, netWorth, nextPayday, profileKind, secondaryCurrency, spendingHighlights, toDisplay, totals, variableIncome, type Currency, type MonthSpending } from "@/shared/calc";
+import { baseCurrency, budgetRule, debtBalance, debtKind, debtsWithoutPayment, emergencyCoverage, hasAssets, localToday, monthOf, monthProgress, monthSpending, monthsToPayoff, netWorth, nextPayday, profileKind, sectionItems, secondaryCurrency, spendingHighlights, toDisplay, totals, variableIncome, type Currency, type MonthSpending } from "@/shared/calc";
 import { formatNextPayday, money, months, numberLocale, oneDecimal, percent } from "@/shared/format";
 import { CardTitle, Chip, E_OUT, E_P4, E_INOUT, MCard, Magnetic, ViewHead, cardV, rowV, useCountUp } from "@/components/ui/fy";
 import { useBudget, useStore } from "@/store";
 import { GettingStarted } from "@/components/GettingStarted";
 
-type Kind = "ess" | "debt" | "sav" | "lux";
+type Kind = "ess" | "debt" | "sav" | "lux" | "give";
 const KIND_CLASS: Record<Kind, string> = {
   ess: "bg-[var(--fy-strong)]",
   debt: "bg-[var(--fy-rose)]",
   sav: "bg-[var(--fy-mid)]",
   lux: "bg-[var(--fy-400)]",
+  give: "bg-[var(--fy-give)]",
 };
-const KIND_LABEL: Record<Kind, string> = { ess: "Esenciales", debt: "Deudas", sav: "Ahorro del mes", lux: "Lujos" };
+const KIND_LABEL: Record<Kind, string> = { ess: "Esenciales", debt: "Deudas", sav: "Ahorro del mes", lux: "Lujos", give: "Donaciones y Regalos" };
 
 function Money({ value, cur }: { value: number; cur: Currency }) {
   const v = useCountUp(value);
@@ -414,6 +415,7 @@ export function Resumen({ go }: { go: (p: string) => void }) {
     ...b.debts.filter((d) => !(debtKind(d) === "card" && d.payInFull)).map((d) => ({ key: d.id, name: d.name || "Deuda", monthly: d.payment, kind: "debt" as const })),
     ...b.savings.map((i) => ({ key: i.id, name: i.name || "Sin nombre", monthly: i.monthly, kind: "sav" as const })),
     ...b.luxuries.map((i) => ({ key: i.id, name: i.name || "Sin nombre", monthly: i.monthly, kind: "lux" as const })),
+    ...sectionItems(b, "giving").map((i) => ({ key: i.id, name: i.name || "Sin nombre", monthly: i.monthly, kind: "give" as const })),
   ]
     .filter((r) => r.monthly > 0)
     .sort((a, c) => c.monthly - a.monthly)
@@ -424,6 +426,7 @@ export function Resumen({ go }: { go: (p: string) => void }) {
     { key: "debt", label: "Deudas", value: t.debts, stroke: "var(--fy-rose)", swatch: "bg-[var(--fy-rose)]" },
     { key: "sav", label: "Ahorro del mes", value: t.savings, stroke: "var(--fy-mid)", swatch: "bg-[var(--fy-mid)]" },
     { key: "lux", label: "Lujos", value: t.luxuries, stroke: "var(--fy-400)", swatch: "bg-[var(--fy-400)]" },
+    { key: "give", label: "Donaciones y Regalos", value: t.giving, stroke: "var(--fy-give)", swatch: "bg-[var(--fy-give)]" },
     { key: "free", label: "Disponible", value: free, stroke: "hatch", swatch: "fy-sw-hatch" },
   ];
   const assignedPct = t.net > 0 ? Math.round((t.spent / t.net) * 100) : 0;
@@ -432,14 +435,14 @@ export function Resumen({ go }: { go: (p: string) => void }) {
     .filter((d) => !(debtKind(d) === "card" && d.payInFull) && debtBalance(d, b.exchangeRate) > 0)
     .sort((x, y) => y.rate - x.rate)[0];
   const unpaid = debtsWithoutPayment(b).length;
-  const hasItems = b.essentials.length + b.savings.length + b.luxuries.length + b.debts.length > 0;
+  const hasItems = b.essentials.length + b.savings.length + b.luxuries.length + sectionItems(b, "giving").length + b.debts.length > 0;
   const next =
     t.net === 0 && profileKind(b) !== "salaried" && variableIncome(b, monthOf(localToday())).source === "history"
       ? { title: `Tu ingreso variable estimado es ${money(0, baseCur)}`, detail: b.incomeBasis === "lowest" ? `Al menos uno de tus últimos meses quedó en ${money(0, baseCur)}. Anota lo que recibiste o cambia la base a Promedio.` : "Anota lo que recibiste en los últimos meses para que el resumen calcule tu presupuesto.", cta: "Ir a ingresos variables", to: "presupuesto" }
       : t.net === 0
       ? { title: "Registra tus ingresos", detail: "Con lo que ganas cada periodo, el resumen puede calcular todo lo demás.", cta: "Ir a Presupuesto", to: "presupuesto" }
       : !hasItems
-        ? { title: "Añade tus gastos", detail: "Agrega tus esenciales, tu ahorro del mes y tus lujos para ver a dónde va tu dinero.", cta: "Ir a Presupuesto", to: "presupuesto" }
+        ? { title: "Añade tus gastos", detail: "Agrega tus esenciales, tu ahorro del mes, tus lujos y tus donaciones para ver a dónde va tu dinero.", cta: "Ir a Presupuesto", to: "presupuesto" }
         : over
           ? { title: "Estás gastando más de lo que entra", detail: `Te pasas por ${money(D(-t.balance), cur)} este periodo. Baja algún rubro hasta que el balance sea cero o positivo.`, cta: "Ajustar presupuesto", to: "presupuesto" }
           : unpaid > 0
@@ -458,11 +461,7 @@ export function Resumen({ go }: { go: (p: string) => void }) {
               ? { title: "Construye tu colchón de emergencia", detail: cov === null ? "Aún no anotas lo que ya tienes ahorrado. La meta es cubrir de 3 a 6 meses de gastos obligatorios." : `Hoy cubres ${oneDecimal(cov)} meses. La meta es de 3 a 6.`, cta: "Ver ahorros", to: "ahorros" }
               : { title: "Vas en orden", detail: "Sin deudas con saldo y con colchón suficiente. Revisa tu presupuesto de vez en cuando.", cta: "Revisar presupuesto", to: "presupuesto" };
 
-  const rule: { label: string; detail: string; actual: number; goal: string; ok: boolean }[] = [
-    { label: "Necesidades", detail: "Esenciales y deudas", actual: t.pct.essentials + t.pct.debts, goal: "hasta 50%", ok: t.pct.essentials + t.pct.debts <= 0.5 },
-    { label: "Gustos", detail: "Lujos", actual: t.pct.luxuries, goal: "hasta 30%", ok: t.pct.luxuries <= 0.3 },
-    { label: "Ahorro", detail: "Ahorro del mes en tu presupuesto", actual: t.pct.savings, goal: "al menos 20%", ok: t.pct.savings >= 0.2 },
-  ];
+  const rule = budgetRule(t);
 
   const covTenths = useCountUp(cov === null ? 0 : Math.round(cov * 10));
   const today = localToday();
@@ -584,7 +583,7 @@ export function Resumen({ go }: { go: (p: string) => void }) {
           {t.net > 0 && hasItems ? (
             <ul className="mt-4 grid gap-3">
               {rule.map((r) => (
-                <li key={r.label} className="flex items-center gap-3.5">
+                <li key={r.key} className="flex items-center gap-3.5">
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-medium">{r.label}</span>
                     <span className="block text-xs text-[var(--fy-faint)]">{r.detail} · referencia: {r.goal}</span>

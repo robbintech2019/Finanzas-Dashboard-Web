@@ -15,7 +15,7 @@ const secondaryBtn =
   "fy-focus inline-flex min-h-11 items-center justify-center rounded-full border-[1.5px] border-border px-5 text-sm font-medium transition-colors hover:bg-[var(--fy-soft)]";
 
 const SECTION_LABEL: Record<ItemSection, string> = { essentials: "Esenciales", savings: "Ahorro del mes", luxuries: "Lujos", giving: "Donaciones y Regalos" };
-const SECTIONS: ItemSection[] = ["essentials", "savings", "luxuries"];
+const SECTIONS: ItemSection[] = ["essentials", "savings", "luxuries", "giving"];
 
 const dateFmt = new Intl.DateTimeFormat("es-CR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const fmtDate = (d: string) => (isValidIsoDate(d) ? dateFmt.format(new Date(`${d}T00:00:00Z`)) : d);
@@ -64,14 +64,15 @@ export function Gastos({ go }: { go: (p: string) => void }) {
   const sp = monthSpending(b, month);
   const label = fmtMonth(month);
   const expenses = (b.expenses ?? []).filter((e) => monthOf(e.date) === month);
-  const hasCats = b.essentials.length + b.savings.length + b.luxuries.length > 0;
+  const allItems = SECTIONS.flatMap((s) => sectionItems(b, s));
+  const hasCats = allItems.length > 0;
   const full = (b.expenses ?? []).length >= MAX_EXPENSES;
   const dateOk = isValidIsoDate(date);
   const validDate = dateOk && date <= now;
   const canSave = amount > 0 && validDate && !full;
   const oldestMonth = full ? monthOf((b.expenses ?? [])[(b.expenses ?? []).length - 1]?.date ?? now) : null;
   const isCurrent = month >= thisMonth;
-  const catExists = cat === "" || [...b.essentials, ...b.savings, ...b.luxuries].some((i) => i.id === cat);
+  const catExists = cat === "" || allItems.some((i) => i.id === cat);
   const catValue = catExists ? cat : "";
 
   const catOptions = [
@@ -80,7 +81,7 @@ export function Gastos({ go }: { go: (p: string) => void }) {
   ];
   const catName = (id: string) => {
     if (id === "") return "Sin rubro";
-    const it = [...b.essentials, ...b.savings, ...b.luxuries].find((i) => i.id === id);
+    const it = allItems.find((i) => i.id === id);
     return it ? it.name.trim() || "Sin nombre" : "Rubro borrado";
   };
 

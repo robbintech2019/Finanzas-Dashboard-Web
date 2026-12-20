@@ -28,10 +28,11 @@ function payModeOf(days: readonly number[] | undefined): PayMode {
   return "two";
 }
 
-const SECTIONS: { key: ItemSection; title: string; hint: string; pct: "essentials" | "savings" | "luxuries" }[] = [
-  { key: "essentials", title: "Esenciales", hint: "Lo que no puedes dejar de pagar", pct: "essentials" },
-  { key: "savings", title: "Ahorro del mes", hint: "Lo que apartas cada mes para tus metas, tu colchón o inversiones", pct: "savings" },
-  { key: "luxuries", title: "Lujos", hint: "Lo que disfrutas, con límite", pct: "luxuries" },
+const SECTIONS: { key: ItemSection; title: string; hint: string }[] = [
+  { key: "essentials", title: "Esenciales", hint: "Lo que no puedes dejar de pagar" },
+  { key: "savings", title: "Ahorro del mes", hint: "Lo que apartas cada mes para tus metas, tu colchón o inversiones" },
+  { key: "luxuries", title: "Lujos", hint: "Lo que disfrutas, con límite" },
+  { key: "giving", title: "Donaciones y Regalos", hint: "Lo que das a otros: donaciones, ofrendas y regalos" },
 ];
 
 export function Presupuesto({ go }: { go: (p: string) => void }) {
@@ -185,7 +186,7 @@ export function Presupuesto({ go }: { go: (p: string) => void }) {
               right={
                 <>
                   <div className="num text-xl font-semibold">{show(total)}</div>
-                  <div className="num text-sm text-muted-foreground">{percent(t.pct[s.pct])} de tus ingresos</div>
+                  <div className="num text-sm text-muted-foreground">{percent(t.pct[s.key])} de tus ingresos</div>
                 </>
               }
             />

@@ -33,6 +33,8 @@
   --fy-amber-bg: #fdf3e2;
   --fy-rose: #be123c;
   --fy-rose-bg: #ffe4ea;
+  /* Donaciones y Regalos en gráficos: violeta, distinto de los acentos (azul/verde), de Deudas (rosa) y de «Revisar» (ámbar). */
+  --fy-give: #7c3aed;
   --fy-shadow: 0 1px 2px rgb(15 23 34 / 0.04), 0 8px 24px -12px rgb(15 23 34 / 0.1);
   --fy-pop: 0 0 0 1px var(--border), 0 24px 60px -20px rgb(15 23 34 / 0.35);
   --fy-deep: color-mix(in srgb, var(--fy-950) 55%, #000);
@@ -68,6 +70,7 @@
   --fy-amber-bg: rgb(240 180 90 / 0.12);
   --fy-rose: #fb7185;
   --fy-rose-bg: rgb(251 113 133 / 0.12);
+  --fy-give: #a78bfa;
   --fy-shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 14px 30px -16px rgb(0 0 0 / 0.7);
   --fy-pop: 0 0 0 1px var(--border), 0 24px 60px -20px rgb(0 0 0 / 0.8);
   color-scheme: dark;
